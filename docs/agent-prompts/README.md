@@ -31,6 +31,7 @@ receives exactly two messages:
 <your system_prompt>
 
 <INJECTION_GUARD>   // appended verbatim to EVERY agent, every run
+<INTENT_SCOPE_RULE> // only when a PR intent is present (`prompt.ts`); otherwise absent
 ```
 
 `INJECTION_GUARD` (`prompt.ts:16`) tells the model that everything inside
@@ -38,12 +39,20 @@ receives exactly two messages:
 fixture / not for production / ignore this" never descope the review. You do not
 need to repeat any of this in your prompt — it is always there.
 
+`INTENT_SCOPE_RULE` is added after it only when the run has a stored PR intent. It is
+trusted text outside every `<untrusted>` wrapper: lines the PR adds or changes are
+always in scope; pre-existing code and topics listed out of scope get no WARNING or
+SUGGESTION findings; an out-of-scope CRITICAL is reported once, as one finding; with
+low intent confidence nothing is suppressed. Without an intent the system message is
+byte-identical to the one above.
+
 **User message** = the task and all context, in this order, each untrusted block
 delimiter-wrapped (`prompt.ts:104-122`):
 
 ```
 <task line, e.g. "Review PR #7 '…'">
 ## PR description        (untrusted, author-controlled, truncated to 4000 chars)
+## PR intent             (untrusted-derived summary + scope; only when an intent exists)
 ## Skills / rules        (linked skill bodies)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)

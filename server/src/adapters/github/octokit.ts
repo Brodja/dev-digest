@@ -363,6 +363,35 @@ export class OctokitGitHubClient implements GitHubClient {
     };
   }
 
+  async getFileContent(
+    repo: RepoRef,
+    path: string,
+    ref: string,
+    maxBytes: number,
+  ): Promise<string | null> {
+    try {
+      const res = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.repos.getContent({
+            owner: repo.owner,
+            repo: repo.name,
+            path,
+            ref,
+          }),
+          TIMEOUT,
+        ),
+      );
+      const data = res.data;
+      // A directory, symlink or submodule comes back as an array / non-file object.
+      if (Array.isArray(data) || data.type !== 'file' || !('content' in data)) return null;
+      if (data.size > maxBytes) return null;
+      return Buffer.from(data.content, 'base64').toString('utf8');
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return null;
+      throw err;
+    }
+  }
+
   async currentLogin(): Promise<string> {
     const res = await withRetry(() =>
       withTimeout(this.octokit.rest.users.getAuthenticated(), TIMEOUT),

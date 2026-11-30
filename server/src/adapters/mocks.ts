@@ -11,6 +11,8 @@ import type {
   StructuredResult,
   Embedder,
   GitHubClient,
+  WebFetchClient,
+  WebFetchResult,
   RepoRef,
   PrMeta,
   PrDetail,
@@ -128,6 +130,8 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Files returned by getFileContent, keyed by repo-relative path (absent -> null). */
+  fileContents?: Record<string, string>;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -237,8 +241,35 @@ export class MockGitHubClient implements GitHubClient {
     return { number: n, title: `Issue #${n}`, body: 'mock issue', state: 'open' };
   }
 
+  async getFileContent(
+    _repo: RepoRef,
+    path: string,
+    _ref: string,
+    maxBytes: number,
+  ): Promise<string | null> {
+    const text = this.opts.fileContents?.[path];
+    if (text === undefined || Buffer.byteLength(text, 'utf8') > maxBytes) return null;
+    return text;
+  }
+
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
+  }
+}
+
+// ---------- Mock web fetch ----------
+export class MockWebFetchClient implements WebFetchClient {
+  public calls: { url: string; opts: { maxBytes: number; timeoutMs: number } }[] = [];
+
+  /** `results` maps a URL to its result; an unmapped URL fails with `network_error`. */
+  constructor(private results: Record<string, WebFetchResult> = {}) {}
+
+  async fetchText(
+    url: string,
+    opts: { maxBytes: number; timeoutMs: number },
+  ): Promise<WebFetchResult> {
+    this.calls.push({ url, opts });
+    return this.results[url] ?? { ok: false, reason: 'network_error' };
   }
 }
 

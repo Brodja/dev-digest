@@ -199,8 +199,33 @@ export interface GitHubClient {
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
+  /**
+   * Text of one file at `ref` (a commit sha or branch). `null` when the path is
+   * missing, not a regular file, not text, or larger than `maxBytes`.
+   */
+  getFileContent(repo: RepoRef, path: string, ref: string, maxBytes: number): Promise<string | null>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+}
+
+// ---------- Web fetch (SSRF-guarded, public https only) ----------
+export type WebFetchFailure =
+  | 'invalid_url'
+  | 'insecure_scheme'
+  | 'blocked_host'
+  | 'too_many_redirects'
+  | 'http_error'
+  | 'unsupported_type'
+  | 'timeout'
+  | 'network_error';
+
+export type WebFetchResult =
+  | { ok: true; text: string; finalUrl: string; contentType: string; truncated: boolean }
+  | { ok: false; reason: WebFetchFailure; status?: number };
+
+export interface WebFetchClient {
+  /** GET a user-supplied URL as text. Never throws: failures come back as `{ ok: false }`. */
+  fetchText(url: string, opts: { maxBytes: number; timeoutMs: number }): Promise<WebFetchResult>;
 }
 
 // ---------- Git (simple-git, heavy) ----------

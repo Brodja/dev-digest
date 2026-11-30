@@ -6,6 +6,7 @@ import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
+import { intentMocks } from './setup/intent-mocks.js';
 import { asc, eq } from 'drizzle-orm';
 import type { Review } from '@devdigest/shared';
 
@@ -111,13 +112,17 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
   });
 
   function appWith(structured: unknown, provider: 'openai' | 'anthropic' = 'openai') {
+    const intent = intentMocks();
     return buildApp({
       config: config(),
       db: pg.handle.db,
       overrides: {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
+        github: intent.github,
+        web: intent.web,
         llm: {
+          openrouter: intent.openrouter,
           [provider]: new MockLLMProvider(provider, { structured }),
         },
       },
@@ -213,6 +218,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
   });
 
   it('run cost: persisted on agent_runs and returned by /pulls/:id/runs, /runs/:id/trace and the PR list', async () => {
+    const intent = intentMocks();
     const app = await buildApp({
       config: config(),
       db: pg.handle.db,
@@ -221,7 +227,8 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
         git: new MockGitClient({ diff: DIFF }),
         // Hermetic PR list: no real GitHub sync even if a token is configured locally.
         github: new MockGitHubClient(),
-        llm: { openai: new MockLLMProvider('openai', { structured: REVIEW_FIXTURE }) },
+        web: intent.web,
+        llm: { openrouter: intent.openrouter, openai: new MockLLMProvider('openai', { structured: REVIEW_FIXTURE }) },
       },
     });
     const { repo, pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
@@ -259,6 +266,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
   it('run cost: a failed run stores null cost and the PR list shows no cost', async () => {
     // A structured fixture that fails the Review schema makes the mock LLM throw,
     // so the run fails deterministically after the engine started.
+    const intent = intentMocks();
     const app = await buildApp({
       config: config(),
       db: pg.handle.db,
@@ -266,7 +274,8 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
         github: new MockGitHubClient(),
-        llm: { openai: new MockLLMProvider('openai', { structured: { not: 'a review' } }) },
+        web: intent.web,
+        llm: { openrouter: intent.openrouter, openai: new MockLLMProvider('openai', { structured: { not: 'a review' } }) },
       },
     });
     const { repo, pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
@@ -296,6 +305,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
   });
 
   it('run cost: the PR list shows the PR total — sum of done runs, a failed run is not counted', async () => {
+    const intent = intentMocks();
     const app = await buildApp({
       config: config(),
       db: pg.handle.db,
@@ -303,7 +313,9 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
         github: new MockGitHubClient(),
+        web: intent.web,
         llm: {
+          openrouter: intent.openrouter,
           openai: new MockLLMProvider('openai', { structured: REVIEW_FIXTURE }),
           // Fails the Review schema → every anthropic run on this app fails.
           anthropic: new MockLLMProvider('anthropic', { structured: { not: 'a review' } }),

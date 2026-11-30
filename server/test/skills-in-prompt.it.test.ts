@@ -3,6 +3,7 @@ import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
+import { intentMocks } from './setup/intent-mocks.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
 import { MockEmbedder, MockGitClient, MockLLMProvider } from '../src/adapters/mocks.js';
@@ -45,10 +46,17 @@ d('skills in the prompt + trace (Testcontainers pg)', () => {
   });
 
   function appWith(llm: MockLLMProvider) {
+    const intent = intentMocks();
     return buildApp({
       config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
       db: pg.handle.db,
-      overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), llm: { openai: llm } },
+      overrides: {
+        embedder: new MockEmbedder(),
+        git: new MockGitClient({ diff: DIFF }),
+        github: intent.github,
+        web: intent.web,
+        llm: { openrouter: intent.openrouter, openai: llm },
+      },
     });
   }
 

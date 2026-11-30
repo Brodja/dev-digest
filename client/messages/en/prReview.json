@@ -108,5 +108,38 @@
     "goToReview": "Jump to this run’s findings below",
     "openTrace": "Open run trace & logs",
     "deleteRun": "Delete run"
+  },
+  "intent": {
+    "title": "Intent",
+    "recompute": "Recompute",
+    "recomputeAria": "Recompute the PR intent",
+    "loading": "Loading the PR intent",
+    "notComputed": "Not computed yet.",
+    "compute": "Compute",
+    "unconfigured": "No API key for the intent model.",
+    "openModelSettings": "Open model settings",
+    "error": "Could not load the PR intent.",
+    "retry": "Retry",
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "stale": "Stale — the PR changed since this was computed",
+    "missingContext": "Missing context:",
+    "sources": "Sources ({count})",
+    "confidence": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Low confidence"
+    },
+    "source": {
+      "repo_file": "File",
+      "github_ref": "Issue",
+      "url": "URL"
+    },
+    "status": {
+      "used": "used",
+      "truncated": "truncated",
+      "unavailable": "unavailable",
+      "skipped": "skipped"
+    }
   }
 }

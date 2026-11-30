@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IntentConfidence } from './brief.js';
 
 /**
  * Run trace. The ENTIRE trace of one run is persisted as a SINGLE
@@ -51,6 +52,10 @@ export const PromptAssembly = z.object({
   /** Tokens of the whole `skills` block (server tokenizer); null when no skill
       was sent. Nullish: traces stored before skills have no such key. */
   skills_tokens: z.number().int().nullish(),
+  /** Rendered `## PR intent` block; null when no intent was sent (or an old trace). */
+  intent: z.string().nullish(),
+  /** Tokens of the intent block (server tokenizer). */
+  intent_tokens: z.number().int().nullish(),
   user: z.string(),
 });
 export type PromptAssembly = z.infer<typeof PromptAssembly>;
@@ -66,6 +71,16 @@ export const TraceSkill = z.object({
   tokens: z.number().int(),
 });
 export type TraceSkill = z.infer<typeof TraceSkill>;
+
+/** The PR intent used by a run (RunTrace.config.intent). */
+export const TraceIntent = z.object({
+  confidence: IntentConfidence,
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  tokens: z.number().int(),
+  stale: z.boolean(),
+});
+export type TraceIntent = z.infer<typeof TraceIntent>;
 
 export const MemoryPulled = z.object({
   pr: z.number().int().nullish(),
@@ -96,6 +111,8 @@ export const RunTrace = z.object({
     source: z.enum(['local', 'ci']).default('local'),
     /** Skills sent with this run, in prompt order; null when none (or an old trace). */
     skills: z.array(TraceSkill).nullish(),
+    /** PR intent sent with this run; null when none (or an old trace). */
+    intent: TraceIntent.nullish(),
   }),
   stats: RunStats,
   prompt_assembly: PromptAssembly,

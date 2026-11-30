@@ -13,6 +13,7 @@ import { TraceSection } from "../TraceSection";
 import { ToolCallRow } from "../ToolCallRow";
 import { PromptBlock } from "../PromptBlock";
 import { SkillsBlock } from "../SkillsBlock";
+import { IntentBlock } from "../IntentBlock";
 import { FindingsSection } from "../FindingsSection";
 import { Row, Stat } from "../atoms";
 import { RunCostBadge } from "@/components/RunCostBadge";
@@ -48,6 +49,28 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
                 ))
               )}
             </div>
+          </Row>
+          <Row label={t("trace.config.intent")}>
+            {trace.config.intent == null ? (
+              <span style={s.specsNone}>{t("trace.config.none")}</span>
+            ) : (
+              <div style={s.specsWrap}>
+                <span className="mono">
+                  {t("trace.config.intentSummary", {
+                    confidence: trace.config.intent.confidence,
+                    tokens: trace.config.intent.tokens,
+                    model: trace.config.intent.model ?? "—",
+                  })}
+                </span>
+                {trace.config.intent.stale && (
+                  <span title={t("trace.config.intentStaleTitle")}>
+                    <Badge color="var(--warn)" mono>
+                      {t("trace.config.intentStale")}
+                    </Badge>
+                  </span>
+                )}
+              </div>
+            )}
           </Row>
           <Row label={t("trace.config.memoryPulled")}>
             <span>{t("trace.config.items", { count: trace.memory_pulled.length })}</span>
@@ -90,6 +113,9 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
 
       <TraceSection icon="FileText" title={t("trace.promptAssembly")} defaultOpen={false}>
         <PromptBlock label={t("trace.prompt.system")} text={trace.prompt_assembly.system} color={PROMPT_COLORS.system} />
+        {trace.prompt_assembly.intent != null && (
+          <IntentBlock text={trace.prompt_assembly.intent} tokens={trace.prompt_assembly.intent_tokens} />
+        )}
         {trace.prompt_assembly.skills != null && (
           <SkillsBlock
             text={trace.prompt_assembly.skills}

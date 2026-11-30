@@ -1,11 +1,14 @@
 import type { Container } from '../../platform/container.js';
-import type { Provider, Review, RunTrace, TraceSkill, UnifiedDiff } from '@devdigest/shared';
+import type { PrIntentRecord, Provider, Review, RunTrace, TraceSkill, UnifiedDiff } from '@devdigest/shared';
 import {
   reviewPullRequest,
   countBlockers,
   renderSkillBlock,
+  renderIntentBlock,
+  type IntentBlock,
   type SkillBlock,
 } from '@devdigest/reviewer-core';
+import { AppError } from '../../platform/errors.js';
 import { RunLogger } from '../../platform/run-logger.js';
 import { isTrustedSkillSource } from '../../platform/skill-trust.js';
 import * as schema from '../../db/schema.js';
@@ -14,6 +17,7 @@ import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './reposit
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
+import { buildPromptLog, isPromptLogVerbose } from './prompt-log.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -113,6 +117,8 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    const intent = await this.resolveIntent(workspaceId, pull.id, jobs[0]?.runId, runLog, logger);
+
     for (const { agent, runId } of jobs) {
       const agentStart = Date.now();
       logger?.info(
@@ -120,7 +126,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, intent, logger);
         logger?.info(
           {
             runId,
@@ -153,6 +159,8 @@ export class ReviewRunExecutor {
     agent: AgentRow,
     runId: string,
     parentLog: RunLogger,
+    intentRecord: PrIntentRecord | null,
+    logger?: Logger,
   ): Promise<RunOutcome> {
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
@@ -198,6 +206,22 @@ export class ReviewRunExecutor {
       // run like any other step. No skills → no section, prompt unchanged.
       const skills = await this.loadSkills(agent.id, workspaceId, runLog);
 
+      // PR intent (server/specs plan 002): fetched once per batch by executeRuns;
+      // here only mapped to the prompt block and counted. None → prompt unchanged.
+      const intentBlock: IntentBlock | undefined = intentRecord
+        ? {
+            summary: intentRecord.intent,
+            inScope: intentRecord.in_scope,
+            outOfScope: intentRecord.out_of_scope,
+            confidence: intentRecord.confidence,
+            missingContext: intentRecord.missing_context,
+          }
+        : undefined;
+      const intentTokens =
+        intentRecord && intentBlock
+          ? this.container.tokenizer.count(renderIntentBlock(intentBlock))
+          : null;
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -220,6 +244,8 @@ export class ReviewRunExecutor {
         ...(pull.body ? { prDescription: pull.body } : {}),
         // Active skills — untrusted (imported) ones are wrapped by assemblePrompt.
         ...(skills.blocks.length > 0 ? { skills: skills.blocks } : {}),
+        // PR intent — omitted when none, so the prompt stays byte-identical.
+        ...(intentBlock ? { intent: intentBlock } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -228,6 +254,24 @@ export class ReviewRunExecutor {
         },
       });
       const { tokensIn, tokensOut, costUsd, grounding } = outcome;
+
+      // One metadata-only `review.prompt` record per agent run, through the pino
+      // logger (not the user-visible Live Log). Sizes and exact tokens, never text.
+      const tokenizer = this.container.tokenizer;
+      logger?.info(
+        buildPromptLog({
+          runId,
+          prId: pull.id,
+          agent: { name: agent.name, provider: agent.provider, model: agent.model },
+          assembly: outcome.assembly,
+          diff,
+          skills: skills.trace,
+          mode: outcome.mode,
+          countTokens: (text) => tokenizer.count(text),
+          verbose: isPromptLogVerbose(this.container.config.nodeEnv, this.container.config.promptLogVerbose),
+        }),
+        'review.prompt',
+      );
 
       const keptFindings = outcome.review.findings;
 
@@ -288,6 +332,16 @@ export class ReviewRunExecutor {
           pr: pull.number,
           source: 'local',
           skills: skills.trace.length > 0 ? skills.trace : null,
+          intent:
+            intentRecord && intentTokens != null
+              ? {
+                  confidence: intentRecord.confidence,
+                  provider: intentRecord.provider,
+                  model: intentRecord.model,
+                  tokens: intentTokens,
+                  stale: intentRecord.stale,
+                }
+              : null,
         },
         stats: {
           duration_ms: durationMs,
@@ -297,7 +351,7 @@ export class ReviewRunExecutor {
           findings: findingRows.length,
           grounding,
         },
-        prompt_assembly: { ...outcome.assembly, skills_tokens: skills.tokens },
+        prompt_assembly: { ...outcome.assembly, skills_tokens: skills.tokens, intent_tokens: intentTokens },
         tool_calls: outcome.chunks.map((c) => ({
           tool: 'review_file',
           args: c.label,
@@ -340,6 +394,45 @@ export class ReviewRunExecutor {
         .catch(() => undefined);
       this.container.runBus.complete(runId);
       throw err;
+    }
+  }
+
+  /**
+   * Get-or-compute the PR intent ONCE for the whole batch. Never throws: a
+   * failure is a plain info line (not `step`, whose failure is an `error` event
+   * the client toasts) and the review continues without intent. Logs carry
+   * codes/labels only — no PR text.
+   */
+  private async resolveIntent(
+    workspaceId: string,
+    prId: string,
+    firstRunId: string | undefined,
+    runLog: RunLogger,
+    logger?: Logger,
+  ): Promise<PrIntentRecord | null> {
+    try {
+      const { record, computed } = await this.container.intent.forRun(workspaceId, prId, {
+        correlationId: `run:${firstRunId ?? prId}`,
+        ...(logger ? { log: logger } : {}),
+      });
+      const model = record.provider && record.model ? `${record.provider}/${record.model}` : 'unknown model';
+      const tokens = this.container.tokenizer.count(
+        renderIntentBlock({
+          summary: record.intent,
+          inScope: record.in_scope,
+          outOfScope: record.out_of_scope,
+          confidence: record.confidence,
+          missingContext: record.missing_context,
+        }),
+      );
+      runLog.info(
+        `Intent: ${computed ? 'computed' : 'cached'} · ${record.confidence} · ${model} · ${tokens} tokens${record.stale ? ' · stale' : ''}`,
+      );
+      return record;
+    } catch (err) {
+      const code = err instanceof AppError ? err.code : 'unknown';
+      runLog.info(`Intent unavailable — reviewing without it: ${code}`);
+      return null;
     }
   }
 
