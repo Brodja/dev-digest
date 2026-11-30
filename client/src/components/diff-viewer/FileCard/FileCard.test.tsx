@@ -76,7 +76,7 @@ describe("FileCard / CodeLine findings", () => {
     const a = api();
     renderCard(a);
 
-    expect(screen.getByText("1 finding(s) outside the changed lines")).toBeInTheDocument();
+    expect(screen.getByText("1 finding outside the changed lines")).toBeInTheDocument();
     const out = screen.getByTestId("card-out");
     expect(out).toHaveTextContent("title-out");
     fireEvent.click(within(out).getByRole("button", { name: "Accept" }));

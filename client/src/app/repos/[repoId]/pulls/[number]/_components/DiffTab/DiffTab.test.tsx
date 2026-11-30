@@ -54,4 +54,9 @@ describe("DiffTab", () => {
       screen.getByText("Review hasn't been run yet — run agents to see findings here."),
     ).toBeInTheDocument();
   });
+
+  it("header uses the singular for a one-file PR", () => {
+    renderTab();
+    expect(screen.getByText("1 file · +1 −0")).toBeInTheDocument();
+  });
 });

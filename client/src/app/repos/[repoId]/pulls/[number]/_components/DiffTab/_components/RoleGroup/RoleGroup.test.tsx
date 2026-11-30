@@ -39,7 +39,7 @@ describe("RoleGroup", () => {
   it("core starts open; docs and boilerplate start collapsed and expand on header click", () => {
     renderGroup("core", [file("src/a.ts")]);
     expect(screen.getByText("src/a.ts")).toBeInTheDocument();
-    expect(screen.getByText("1 files")).toBeInTheDocument();
+    expect(screen.getByText("1 file")).toBeInTheDocument();
     cleanup();
 
     for (const [role, label, path] of [
@@ -78,6 +78,15 @@ describe("RoleGroup", () => {
     cleanup();
     renderGroup("core", [file("a.ts"), file("b.ts")], false, 2);
     expect(screen.queryByText(/●/)).not.toBeInTheDocument();
+  });
+
+  it("pluralises the file count and the findings tooltip", () => {
+    renderGroup("core", [file("a.ts"), file("b.ts")], true, 1);
+    expect(screen.getByText("2 files")).toBeInTheDocument();
+    expect(screen.getByText("● 1")).toHaveAttribute("title", "1 file with findings");
+    cleanup();
+    renderGroup("core", [file("a.ts"), file("b.ts")], true, 2);
+    expect(screen.getByText("● 2")).toHaveAttribute("title", "2 files with findings");
   });
 
   it("shows no `●` marker when a review ran but no file has findings", () => {

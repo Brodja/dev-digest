@@ -46,7 +46,7 @@
       "WARNING": "warning",
       "SUGGESTION": "suggestion"
     },
-    "findingsOutOfPatch": "{count} finding(s) outside the changed lines",
+    "findingsOutOfPatch": "{count, plural, one {# finding} other {# findings}} outside the changed lines",
     "hasFindings": "Has findings"
   }
 }
