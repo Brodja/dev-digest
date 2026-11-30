@@ -75,6 +75,7 @@ flowchart TB
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills (GET · PUT · POST)"]
     skills["skills<br/>/skills · /skills/:id · /skills/import/preview · /skills/import<br/>/skills/:id/versions · /skills/:id/restore · /skills/:id/stats"]
     conventions["conventions<br/>/repos/:id/conventions · /extract · /:conventionId (PATCH) · /skill"]
+    intent["intent<br/>/pulls/:id/intent · /pulls/:id/intent/recompute"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -98,6 +99,8 @@ flowchart TB
 | `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback) |
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
+| `INTENT_AUTO_COMPUTE` | `true` | `GET /pulls/:id/intent` computes the PR intent (one cheap model call) when none is stored; `false` → `404 intent_not_computed` until Recompute or a review run |
+| `PROMPT_LOG_VERBOSE` | `false` | adds per-file diff stats, per-skill tokens and section hashes to the `review.prompt` log; metadata only, **only** when `NODE_ENV=development` |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |

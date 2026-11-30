@@ -3,6 +3,7 @@ import type {
   AuthProvider,
   SecretsProvider,
   GitHubClient,
+  WebFetchClient,
   GitClient,
   CodeIndex,
   Embedder,
@@ -19,6 +20,7 @@ import { LocalSecretsProvider } from '../adapters/secrets/local.js';
 import { LocalNoAuthProvider } from '../adapters/auth/local.js';
 import { OctokitGitHubClient } from '../adapters/github/octokit.js';
 import { SimpleGitClient } from '../adapters/git/simple-git.js';
+import { PublicWebFetchClient } from '../adapters/web/public-fetch.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
 import { OpenAIProvider } from '../adapters/llm/openai.js';
 import { AnthropicProvider } from '../adapters/llm/anthropic.js';
@@ -32,6 +34,7 @@ import { ReviewRepository } from '../modules/reviews/repository.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { SkillsService } from '../modules/skills/service.js';
+import { IntentService } from '../modules/intent/service.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
@@ -49,6 +52,8 @@ export interface ContainerOverrides {
   auth?: AuthProvider;
   github?: GitHubClient;
   git?: GitClient;
+  /** SSRF-guarded fetcher for URLs found in PR bodies (intent layer). */
+  web?: WebFetchClient;
   codeIndex?: CodeIndex;
   embedder?: Embedder;
   /** Pre-built providers by id (skip key lookup). */
@@ -73,6 +78,7 @@ export class Container {
 
   private _git?: GitClient;
   private _github?: GitHubClient;
+  private _web?: WebFetchClient;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
   private llmCache = new Map<string, LLMProvider>();
@@ -83,6 +89,7 @@ export class Container {
   private _agentsRepo?: AgentsRepository;
   private _reviewRepo?: ReviewRepository;
   private _skills?: SkillsService;
+  private _intent?: IntentService;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -106,6 +113,12 @@ export class Container {
     return this._git;
   }
 
+  get web(): WebFetchClient {
+    if (this.overrides.web) return this.overrides.web;
+    this._web ??= new PublicWebFetchClient();
+    return this._web;
+  }
+
   get agentsRepo(): AgentsRepository {
     return (this._agentsRepo ??= new AgentsRepository(this.db));
   }
@@ -121,6 +134,14 @@ export class Container {
    */
   get skills(): SkillsService {
     return (this._skills ??= new SkillsService(this));
+  }
+
+  /**
+   * PR intent classifier. A singleton on purpose: its in-flight map is shared by
+   * the intent routes and the review run, so concurrent callers cost one model call.
+   */
+  get intent(): IntentService {
+    return (this._intent ??= new IntentService(this));
   }
 
   /**

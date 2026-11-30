@@ -18,3 +18,6 @@ export type SkillRow = typeof t.skills.$inferSelect;
 export type SkillVersionRow = typeof t.skillVersions.$inferSelect;
 export type ConventionRow = typeof t.conventions.$inferSelect;
 export type ConventionScanRow = typeof t.conventionScans.$inferSelect;
+export type PrIntentRow = typeof t.prIntent.$inferSelect;
+/** Columns a writer supplies; `prId` is the key and `computedAt` is set by the upsert. */
+export type PrIntentWrite = Omit<typeof t.prIntent.$inferInsert, 'prId' | 'computedAt'>;

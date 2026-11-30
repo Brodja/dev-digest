@@ -26,6 +26,12 @@ const EnvSchema = z.object({
   // Note: even when on, sections only populate once the repo is indexed; an
   // unindexed repo degrades gracefully. Per-agent override: agents.repo_intel.
   REPO_INTEL_ENABLED: z.string().optional(),
+  // Intent layer: compute the PR intent (one cheap model call) when GET /pulls/:id/intent
+  // finds none stored. Default ON; set INTENT_AUTO_COMPUTE=false to compute only on Recompute / review runs.
+  INTENT_AUTO_COMPUTE: z.string().optional(),
+  // Local debugging aid: the `review.prompt` log adds metadata (per-file diff stats, per-skill
+  // tokens, section hashes). Effective only when NODE_ENV=development; never logs text.
+  PROMPT_LOG_VERBOSE: z.string().optional(),
   API_PORT: z.coerce.number().int().default(3001),
   // S2 (security hardening) — the API has no authentication, so it
   // binds to loopback by default. Binding anything wider (e.g. 0.0.0.0 inside
@@ -75,6 +81,10 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  /** Whether GET /pulls/:id/intent may call the model when nothing is stored. Default ON. */
+  intentAutoCompute: boolean;
+  /** Verbose `review.prompt` metadata. Already false unless NODE_ENV=development. */
+  promptLogVerbose: boolean;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -104,5 +114,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    intentAutoCompute: parsed.INTENT_AUTO_COMPUTE !== 'false',
+    promptLogVerbose: parsed.NODE_ENV === 'development' && parsed.PROMPT_LOG_VERBOSE === 'true',
   };
 }
