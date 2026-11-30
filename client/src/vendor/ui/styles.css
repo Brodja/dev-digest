@@ -44,6 +44,8 @@
   --code-add-text: #10b981;
   --code-del-text: #ef4444;
   --code-bg: #0c0c0c;
+  --role-tests: #a855f7;
+  --role-docs: #14b8a6;
 }
 
 [data-theme="light"] {
@@ -83,6 +85,8 @@
   --code-add-text: #059669;
   --code-del-text: #dc2626;
   --code-bg: #f6f8fa;
+  --role-tests: #9333ea;
+  --role-docs: #0d9488;
 }
 
 /* ---- Tailwind v4 theme: expose tokens as utilities (bg-*, text-*, border-*) ---- */
