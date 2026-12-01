@@ -167,7 +167,7 @@ describe("BlastRadiusCard", () => {
       body: { ...BLAST, downstream: [], counts: { symbols: 2, callers: 0, endpoints: 0, crons: 0 } },
     }));
     renderCard();
-    expect(await screen.findByText("2 changed symbol(s), no downstream callers found.")).toBeInTheDocument();
+    expect(await screen.findByText("2 changed symbols, no downstream callers found.")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Blast radius view" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("blast-incomplete")).not.toBeInTheDocument();
   });
@@ -241,6 +241,29 @@ describe("BlastRadiusCard", () => {
     await waitFor(() => expect(stat("symbols")).toHaveTextContent("2"));
     expect(calls).toEqual(["GET /pulls/pr1/blast", "GET /pulls/pr1/blast"]);
     expect(screen.queryByText("Couldn't load the blast radius.")).not.toBeInTheDocument();
+  });
+
+  it("pluralises the summary stats and the per-symbol caller count", async () => {
+    setFetch(() => ({ body: BLAST }));
+    renderCard();
+
+    // BLAST: 2 symbols, 3 callers, 1 endpoint, 1 cron; groups of 2 and 1 callers.
+    await waitFor(() => expect(stat("symbols")).toHaveTextContent(/^2\s*symbols$/));
+    expect(stat("callers")).toHaveTextContent(/^3\s*callers$/);
+    expect(stat("endpoints")).toHaveTextContent(/^1\s*endpoint$/);
+    expect(stat("crons")).toHaveTextContent(/^1\s*cron\/job$/);
+    expect(screen.getByText("2 callers")).toBeInTheDocument();
+    expect(screen.getByText("1 caller")).toBeInTheDocument();
+  });
+
+  it("uses the singular for one changed symbol without downstream callers", async () => {
+    setFetch(() => ({
+      body: { ...BLAST, downstream: [], counts: { symbols: 1, callers: 0, endpoints: 0, crons: 0 } },
+    }));
+    renderCard();
+    expect(await screen.findByText("1 changed symbol, no downstream callers found.")).toBeInTheDocument();
+    expect(stat("symbols")).toHaveTextContent(/^1\s*symbol$/);
+    expect(stat("callers")).toHaveTextContent(/^0\s*callers$/);
   });
 
   it("without a PR id nothing is fetched", async () => {

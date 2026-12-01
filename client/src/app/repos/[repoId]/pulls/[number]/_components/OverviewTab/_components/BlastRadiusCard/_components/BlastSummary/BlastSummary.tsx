@@ -23,7 +23,7 @@ export function BlastSummary({ counts }: { counts: BlastCounts }) {
             <b className="tnum" style={s.num}>
               {counts[key]}
             </b>
-            {t(`stat.${key}`)}
+            {t(`stat.${key}`, { count: counts[key] })}
           </span>
         );
       })}
