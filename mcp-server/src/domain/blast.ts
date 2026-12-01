@@ -4,7 +4,6 @@ import { log } from '../log.js';
 import { budgetExhausted, createBudget, withBudget } from './budget.js';
 import {
   BLAST_BUDGET_MS,
-  MAX_BLAST_CALLERS,
   MAX_BLAST_FACT_LEN,
   MAX_BLAST_FACTS,
   MAX_BLAST_GROUPS,
@@ -32,9 +31,10 @@ function capFacts(items: string[]): string[] {
 }
 
 /**
- * Keeps the server's order: at most MAX_BLAST_SYMBOLS symbols, MAX_BLAST_GROUPS
- * downstream groups and MAX_BLAST_CALLERS callers per group. `counts` stay the
- * full numbers; `omitted` says how much was cut. Text is repository data.
+ * Keeps the server's order: at most MAX_BLAST_SYMBOLS symbols and MAX_BLAST_GROUPS
+ * downstream groups; callers per group up to the server's own `max_callers`, so
+ * MCP never cuts below what the UI shows. `counts` stay the full numbers;
+ * `omitted` says how much was cut. Text is repository data.
  */
 export function formatBlast(res: BlastRadiusResponse): BlastView {
   const symbols = res.changed_symbols.slice(0, MAX_BLAST_SYMBOLS).map((s) => ({
@@ -46,7 +46,7 @@ export function formatBlast(res: BlastRadiusResponse): BlastView {
   const groups = res.downstream.slice(0, MAX_BLAST_GROUPS);
   const downstream = groups.map((g) => ({
     symbol: truncate(g.symbol, MAX_FILE),
-    callers: g.callers.slice(0, MAX_BLAST_CALLERS).map((c) => ({
+    callers: g.callers.slice(0, res.max_callers).map((c) => ({
       name: truncate(c.name, MAX_FILE),
       file: truncate(c.file, MAX_FILE),
       line: c.line,

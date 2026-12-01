@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/server.js';
 import { formatBlast, readBlast } from '../src/domain/blast.js';
-import { MAX_BLAST_CALLERS, MAX_BLAST_FACTS, MAX_BLAST_FACT_LEN, MAX_BLAST_GROUPS, MAX_BLAST_SYMBOLS } from '../src/domain/constants.js';
+import { MAX_BLAST_FACTS, MAX_BLAST_FACT_LEN, MAX_BLAST_GROUPS, MAX_BLAST_SYMBOLS } from '../src/domain/constants.js';
 import { U, blastRes, fakeApi, fakeClock, pull, repo } from './helpers.js';
 import type { DevDigestApi } from '../src/api/port.js';
 
@@ -30,6 +30,8 @@ const group = (symbol: string, callerCount: number) => ({
   endpoints_affected: [],
   crons_affected: [],
 });
+/** The server's per-symbol caller cap as the route reports it (MAX_CALLERS_PER_SYMBOL = 20). */
+const MAXC = blastRes().max_callers;
 
 describe('readBlast — call order', () => {
   it('resolves repo, then PR, warms up GET /pulls/:id, then reads the blast with the PR id', async () => {
@@ -89,9 +91,9 @@ describe('formatBlast — truncation and omitted', () => {
     expect(v.omitted).toEqual({ changed_symbols: 0, downstream: 0, callers: 0, endpoints: 0, crons: 0 });
   });
 
-  it('cuts to 30 symbols / 20 groups / 10 callers in server order; counts stay full; omitted counts every cut caller', () => {
+  it('cuts to 30 symbols / 20 groups / max_callers callers in server order; counts stay full; omitted counts every cut caller', () => {
     const nSym = MAX_BLAST_SYMBOLS + 5;
-    const groups = Array.from({ length: MAX_BLAST_GROUPS + 2 }, (_, i) => group(`g${i}`, i === 0 ? MAX_BLAST_CALLERS + 4 : 2));
+    const groups = Array.from({ length: MAX_BLAST_GROUPS + 2 }, (_, i) => group(`g${i}`, i === 0 ? MAXC + 4 : 2));
     const total = groups.reduce((n, g) => n + g.callers.length, 0);
     const counts = { symbols: nSym, callers: total, endpoints: 0, crons: 0 };
     const v = formatBlast(
@@ -102,7 +104,7 @@ describe('formatBlast — truncation and omitted', () => {
     expect(v.changed_symbols[0]!.name).toBe('s0'); // server order, head kept
     expect(v.downstream).toHaveLength(20);
     expect(v.downstream.map((g) => g.symbol)).toEqual(groups.slice(0, 20).map((g) => g.symbol));
-    expect(v.downstream[0]!.callers).toHaveLength(10);
+    expect(v.downstream[0]!.callers).toHaveLength(MAXC);
     expect(v.downstream[0]!.callers[0]!.file).toBe('src/g0-0.ts');
     expect(v.counts).toEqual(counts);
     // 4 cut inside g0 + 2 groups x 2 callers in the dropped groups
@@ -110,14 +112,26 @@ describe('formatBlast — truncation and omitted', () => {
   });
 
   it('through the tool the cut view passes outputSchema and carries omitted', async () => {
-    const groups = Array.from({ length: 3 }, (_, i) => group(`g${i}`, MAX_BLAST_CALLERS + 1));
+    const groups = Array.from({ length: 3 }, (_, i) => group(`g${i}`, MAXC + 1));
     const { client } = await connect({ getBlast: async () => blastRes({ downstream: groups }) });
     await client.listTools();
     const r = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/shop', pr: 3 } });
     expect(r.isError).toBeFalsy();
     const sc = r.structuredContent as { downstream: { callers: unknown[] }[]; omitted: { callers: number } };
-    expect(sc.downstream.every((g) => g.callers.length === 10)).toBe(true);
+    expect(sc.downstream.every((g) => g.callers.length === MAXC)).toBe(true);
     expect(sc.omitted.callers).toBe(3);
+  });
+
+  it('keeps every caller up to the server cap: 12 of 12, as the Overview card shows them', () => {
+    const v = formatBlast(blastRes({ downstream: [group('getContext', 12)] }));
+    expect(v.downstream[0]!.callers).toHaveLength(12);
+    expect(v.omitted.callers).toBe(0);
+  });
+
+  it('the caller cap is the max_callers the server reports, not a limit of its own', () => {
+    const v = formatBlast(blastRes({ downstream: [group('g0', 8)], max_callers: 5 }));
+    expect(v.downstream[0]!.callers.map((c) => c.name)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4']);
+    expect(v.omitted.callers).toBe(3);
   });
 });
 
@@ -139,34 +153,42 @@ describe('formatBlast — endpoints and crons per group', () => {
     crons_affected: crons,
   });
 
-  it('keeps the first 10 of each in server order, cuts long strings, counts omitted incl. dropped groups; counts unchanged', () => {
+  it('keeps the first 50 of each in server order, cuts long strings, counts omitted incl. dropped groups; counts unchanged', () => {
     const long = `GET /${'x'.repeat(200)}`;
-    const big = withFacts('g0', [long, ...facts('GET /e', 14)], facts('cron', 13)); // 15 endpoints, 13 crons
+    // MAX_BLAST_FACTS + 5 endpoints, MAX_BLAST_FACTS + 3 crons
+    const big = withFacts('g0', [long, ...facts('GET /e', MAX_BLAST_FACTS + 4)], facts('cron', MAX_BLAST_FACTS + 3));
     const rest = Array.from({ length: MAX_BLAST_GROUPS - 1 }, (_, i) => withFacts(`k${i}`, [], []));
     const dropped = withFacts('dropped', facts('GET /d', 3), facts('dcron', 2)); // group #21 is dropped
-    const counts = { symbols: 1, callers: 22, endpoints: 18, crons: 15 };
+    const counts = { symbols: 1, callers: 22, endpoints: MAX_BLAST_FACTS + 8, crons: MAX_BLAST_FACTS + 5 };
     const v = formatBlast(blastRes({ downstream: [big, ...rest, dropped], counts }));
 
     const g0 = v.downstream[0]!;
     expect(g0.endpoints_affected).toHaveLength(MAX_BLAST_FACTS);
-    expect(g0.crons_affected).toEqual(facts('cron', 13).slice(0, MAX_BLAST_FACTS));
+    expect(g0.crons_affected).toEqual(facts('cron', MAX_BLAST_FACTS + 3).slice(0, MAX_BLAST_FACTS));
     expect(g0.endpoints_affected[0]!.length).toBeLessThanOrEqual(MAX_BLAST_FACT_LEN);
     expect(g0.endpoints_affected[0]!.endsWith('…')).toBe(true);
-    expect(g0.endpoints_affected.slice(1)).toEqual(facts('GET /e', 14).slice(0, MAX_BLAST_FACTS - 1));
-    expect(v.omitted.endpoints).toBe(5 + 3); // 15-10 in g0, 3 in the dropped group
+    expect(g0.endpoints_affected.slice(1)).toEqual(facts('GET /e', MAX_BLAST_FACTS + 4).slice(0, MAX_BLAST_FACTS - 1));
+    expect(v.omitted.endpoints).toBe(5 + 3); // 5 over the cap in g0, 3 in the dropped group
     expect(v.omitted.crons).toBe(3 + 2);
     expect(v.counts).toEqual(counts);
   });
 
   it('through the tool the cut facts pass outputSchema (omitted.endpoints / crons included)', async () => {
-    const g = withFacts('g0', facts('GET /e', 12), facts('cron', 11));
+    const g = withFacts('g0', facts('GET /e', MAX_BLAST_FACTS + 2), facts('cron', MAX_BLAST_FACTS + 1));
     const { client } = await connect({ getBlast: async () => blastRes({ downstream: [g] }) });
     await client.listTools();
     const r = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/shop', pr: 3 } });
     expect(r.isError).toBeFalsy();
     const sc = r.structuredContent as { downstream: { endpoints_affected: string[] }[]; omitted: Record<string, number> };
-    expect(sc.downstream[0]!.endpoints_affected).toHaveLength(10);
+    expect(sc.downstream[0]!.endpoints_affected).toHaveLength(MAX_BLAST_FACTS);
     expect(sc.omitted).toMatchObject({ endpoints: 2, crons: 1 });
+  });
+
+  it('keeps all 36 endpoints of a group (well under the cap of 50), nothing omitted', () => {
+    const v = formatBlast(blastRes({ downstream: [withFacts('getContext', facts('GET /e', 36), facts('cron', 2))] }));
+    expect(v.downstream[0]!.endpoints_affected).toEqual(facts('GET /e', 36));
+    expect(v.downstream[0]!.crons_affected).toHaveLength(2);
+    expect(v.omitted).toMatchObject({ endpoints: 0, crons: 0 });
   });
 });
 
