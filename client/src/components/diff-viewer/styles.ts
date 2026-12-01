@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { SEV, type Severity } from "@devdigest/ui";
 import type { Line } from "./helpers";
 
 /** Co-located styles for the DiffViewer (extracted from inline styles). */
@@ -90,3 +91,42 @@ export function lineSignFor(kind: Line["kind"]): CSSProperties {
     flexShrink: 0,
   };
 }
+
+/** Row tint per line kind plus a left severity stripe (inset, no layout shift). */
+export function findingRowFor(kind: Line["kind"], sevColor: string): CSSProperties {
+  return { ...lineRowFor(kind), boxShadow: `inset 3px 0 0 ${sevColor}`, position: "relative" };
+}
+
+/** Right-aligned severity label on a line that has findings. */
+export function findingLabelFor(severity: string): CSSProperties {
+  const c = SEV[severity as Severity]?.c ?? "var(--text-muted)";
+  return {
+    alignSelf: "center",
+    flexShrink: 0,
+    margin: "0 12px 0 8px",
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+    color: c,
+  };
+}
+
+/** Severity dot beside a file's comment counter. */
+export function findingDotFor(severity: string): CSSProperties {
+  return {
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    flexShrink: 0,
+    background: SEV[severity as Severity]?.c ?? "var(--text-muted)",
+  };
+}
+
+/** Rail for finding cards under a line (aligned like comment threads). */
+export const findingCards = {
+  margin: "6px 14px 8px 58px",
+  display: "flex",
+  flexDirection: "column",
+  gap: 8,
+} satisfies CSSProperties;

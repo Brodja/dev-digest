@@ -3,9 +3,14 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
+import type { FindingRecord } from "@devdigest/shared";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
-import { s, lineRowFor, lineSignFor } from "../styles";
+import type { DiffFindingsApi } from "../findings";
+import { s, lineRowFor, lineSignFor, findingRowFor, findingLabelFor, findingCards } from "../styles";
+import { highestSeverity } from "@/lib/counted-findings";
+import { SEV, type Severity } from "@devdigest/ui";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
 
@@ -14,12 +19,18 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  findings,
+  lineFindings = [],
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  findings?: DiffFindingsApi;
+  /** Counted findings anchored to this line. */
+  lineFindings?: FindingRecord[];
 }) {
+  const t = useTranslations("shell");
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
 
@@ -33,6 +44,8 @@ export function CodeLine({
 
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
+  const showFindings = !!findings && findings.show && lineFindings.length > 0;
+  const topSeverity = showFindings ? highestSeverity(lineFindings) : null;
   const showAdd = hover && !!target && !composing;
 
   return (
@@ -41,7 +54,13 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind)}>
+      <div
+        style={
+          topSeverity
+            ? findingRowFor(ln.kind, SEV[topSeverity as Severity]?.c ?? "var(--text-muted)")
+            : lineRowFor(ln.kind)
+        }
+      >
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
@@ -62,7 +81,23 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {topSeverity && (
+          <span style={findingLabelFor(topSeverity)}>{t(`diffViewer.findingLabel.${topSeverity}`)}</span>
+        )}
       </div>
+
+      {findings && showFindings && (
+        <div style={findingCards}>
+          {lineFindings.map((f) => (
+            <findings.Card
+              key={f.id}
+              finding={f}
+              pending={findings.pendingId === f.id}
+              onAction={(a) => findings.onAction(f, a)}
+            />
+          ))}
+        </div>
+      )}
 
       {commenting &&
         commenting.showComments &&
