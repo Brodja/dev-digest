@@ -14,7 +14,8 @@
  * invalidated and re-rendered. Option B: rank = PageRank, hotness=0.
  */
 import { createHash } from 'node:crypto';
-import { extname } from 'node:path';
+import { lstat } from 'node:fs/promises';
+import { extname, join } from 'node:path';
 import { readContainedFile } from '../../../platform/contained-read.js';
 import type { RepoRef } from '@devdigest/shared';
 import type { Container } from '../../../platform/container.js';
@@ -48,6 +49,20 @@ import { renderRepoMap } from './repo-map.js';
 const INCREMENTAL_FULL_THRESHOLD = 300;
 
 const SUPPORTED_SET: ReadonlySet<string> = new Set(SUPPORTED_EXT);
+
+/**
+ * True when `rel` still exists in the clone (lstat: a dangling or escaping
+ * symlink counts as existing). ENOENT/ENOTDIR → the diff deleted or renamed it.
+ */
+async function existsInClone(clonePath: string, rel: string): Promise<boolean> {
+  try {
+    await lstat(join(clonePath, rel));
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return !(code === 'ENOENT' || code === 'ENOTDIR');
+  }
+}
 
 export async function runIncremental(
   container: Container,
@@ -155,10 +170,14 @@ export async function runIncremental(
       if (contained === null) throw new Error('unreadable or outside the clone (symlink?)');
       source = contained;
     } catch (err) {
-      // File was deleted between the diff and the read — count as skipped
-      // (its old rows still get cleared below).
       filesSkipped += 1;
-      parseDegraded.push({ file: relPath, reason: asMessage(err) });
+      // A path that no longer exists in the clone was deleted/renamed by the
+      // diff: count it as skipped only (its old rows are cleared below). A path
+      // that exists but can't be read safely (symlink escaping the clone, too
+      // big, …) is a real parse degradation and keeps the index 'partial'.
+      if (await existsInClone(repo.clonePath, relPath)) {
+        parseDegraded.push({ file: relPath, reason: asMessage(err) });
+      }
       continue;
     }
     const contentHash = sha1(source);

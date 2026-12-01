@@ -35,8 +35,12 @@ export const MAX_CALLERS_PER_SYMBOL = 20;
  *
  * v2 (T3): graph + decl_file resolution + file_rank + repo-map landed, so every
  * T2 `partial` index must be rebuilt to gain the rank-driven data.
+ *
+ * v3: depgraph `toRel` now returns POSIX paths. Every graph built on Windows (empty
+ * `file_edges`, NULL `decl_file`, flat `file_rank`) must be rebuilt; the version
+ * mismatch is the regular way to force a full reindex (pipeline/incremental.ts).
  */
-export const INDEXER_VERSION = 2;
+export const INDEXER_VERSION = 3;
 
 // --- [T2] Full-index limits (documented now, enforced in the pipeline) ------
 export const MAX_INDEXED_FILES = 5000;

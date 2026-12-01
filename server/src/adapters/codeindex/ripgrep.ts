@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, relative, extname } from 'node:path';
+import { join, relative, extname, sep } from 'node:path';
 import type {
   CodeIndex,
   RepoRef,
@@ -24,6 +24,11 @@ import { extractSymbols, extractReferences } from './extract.js';
 
 const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', 'coverage']);
+
+/** Repo-relative path with `/` separators (matches walk.files and DB rows on Windows too). */
+function relPosix(root: string, p: string): string {
+  return relative(root, p).split(sep).join('/');
+}
 
 let rgPathCache: string | null | undefined;
 async function resolveRg(): Promise<string | null> {
@@ -83,7 +88,7 @@ export class RipgrepCodeIndex implements CodeIndex {
           const m = line.match(/^(.*?):(\d+):(.*)$/);
           if (m) {
             matches.push({
-              path: relative(root, m[1]!),
+              path: relPosix(root, m[1]!),
               line: Number(m[2]),
               text: m[3]!,
             });
@@ -102,7 +107,7 @@ export class RipgrepCodeIndex implements CodeIndex {
       const lines = content.split('\n');
       for (let i = 0; i < lines.length; i++) {
         if (re.test(lines[i]!)) {
-          matches.push({ path: relative(root, file), line: i + 1, text: lines[i]! });
+          matches.push({ path: relPosix(root, file), line: i + 1, text: lines[i]! });
         }
       }
     }
@@ -116,7 +121,7 @@ export class RipgrepCodeIndex implements CodeIndex {
     for (const file of await this.walk(root)) {
       if (!CODE_EXT.has(extname(file))) continue;
       const content = await readFile(file, 'utf8').catch(() => '');
-      const rel = relative(root, file);
+      const rel = relPosix(root, file);
       for (const s of extractSymbols(content)) {
         out.push({ path: rel, name: s.name, kind: s.kind, line: s.line });
       }
@@ -131,7 +136,7 @@ export class RipgrepCodeIndex implements CodeIndex {
     for (const file of await this.walk(root)) {
       if (!CODE_EXT.has(extname(file))) continue;
       const content = await readFile(file, 'utf8').catch(() => '');
-      const rel = relative(root, file);
+      const rel = relPosix(root, file);
       for (const r of extractReferences(content, symbol)) {
         out.push({ fromPath: rel, toSymbol: symbol, line: r.line });
       }
