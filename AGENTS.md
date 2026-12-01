@@ -5,7 +5,7 @@ Flow: add repo → clone + index → import PRs → run agent review → grounde
 
 ## Stack & layout
 
-Four **independent** packages — not a workspace: each has its own lockfile and `node_modules`.
+Five **independent** packages — not a workspace: each has its own lockfile and `node_modules`.
 
 | Dir | Package | Stack | PM | Port |
 |-----|---------|-------|----|------|
@@ -13,6 +13,7 @@ Four **independent** packages — not a workspace: each has its own lockfile and
 | `server/` | `@devdigest/api` | Fastify 5, Drizzle ORM, Postgres 16 + pgvector (Docker) | pnpm | 3001 |
 | `reviewer-core/` | `@devdigest/reviewer-core` | pure review engine: diff → prompt → LLM → findings | npm | — |
 | `e2e/` | `@devdigest/e2e` | Vercel agent-browser flows (**not Playwright**) | npm | — |
+| `mcp-server/` | `@devdigest/mcp-server` | stdio MCP adapter over the API (`.mcp.json`; not started by `dev.sh`) | pnpm | — |
 
 Shared: TypeScript 5.9 (`strict` + `noUncheckedIndexedAccess`), Zod 3, Vitest 2, pnpm 10. CI runs on Node 22.
 
@@ -31,6 +32,7 @@ Postgres only: `docker compose up -d` from the repo root.
 | server | `pnpm dev` | `pnpm test` (`*.it.test.ts` need Docker) | `pnpm typecheck` |
 | reviewer-core | — | `npm test` | `npm run typecheck` |
 | e2e | — | `npm run e2e:hermetic` | `npm run typecheck` |
+| mcp-server | `pnpm -C mcp-server start` | `pnpm -C mcp-server test` | `pnpm -C mcp-server typecheck` |
 
 - Server typecheck compiles `reviewer-core/src`, so it needs `reviewer-core/node_modules` (`npm ci` there first).
 - Before finishing: run test + typecheck for every package you changed (a `reviewer-core` change → check the server too), then run `/engineering-insights`.
@@ -44,7 +46,7 @@ Postgres only: `docker compose up -d` from the repo root.
 
 ## Do not touch
 
-- Lockfiles (`pnpm-lock.yaml`, `package-lock.json`) — change only via that package's own manager; never npm in client/server, never pnpm in reviewer-core/e2e.
+- Lockfiles (`pnpm-lock.yaml`, `package-lock.json`) — change only via that package's own manager; never npm in client/server/mcp-server, never pnpm in reviewer-core/e2e.
 - `server/src/db/migrations/**` — generated and already applied; see `server/AGENTS.md`.
 - `.env`, `.env.local`, `~/.devdigest/secrets.json` — secrets: don't read, print, or commit.
 - `server/clones/` — runtime checkouts of imported repos (git-ignored; includes a copy of this repo — not our source).

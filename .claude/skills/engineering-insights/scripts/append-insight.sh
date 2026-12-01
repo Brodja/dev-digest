@@ -7,7 +7,7 @@ pkg=${1:?package}; cat=${2:?category}; text=${3:?insight}; refs=${4:?path:line e
 root=$(git rev-parse --show-toplevel)
 log="$root/$pkg/INSIGHTS.md"
 
-case $pkg in client|server|reviewer-core|e2e) ;; *) echo "unknown package: $pkg" >&2; exit 2 ;; esac
+case $pkg in client|server|reviewer-core|e2e|mcp-server) ;; *) echo "unknown package: $pkg" >&2; exit 2 ;; esac
 case $cat in dependency|fix|measured|oddity) ;; *) echo "unknown category: $cat (dependency|fix|measured|oddity)" >&2; exit 2 ;; esac
 [[ -f $log ]] || { echo "no $pkg/INSIGHTS.md" >&2; exit 2; }
 [[ $text != *$'\n'* && $text != *' · '* ]] || { echo "insight must be one line without ' · '" >&2; exit 2; }

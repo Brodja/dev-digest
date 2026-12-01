@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Use after the implementer (in parallel with architecture-reviewer) to write the tests a DevDigest Development Plan hands off in its §10 Handoff, or tests for behaviours you name, in client/ (Vitest + React Testing Library, colocated or client/src/test/), server/ (server/test/, *.it.test.ts on a real Postgres) and reviewer-core/ (reviewer-core/test/). Writes only test files (hook-enforced), never production code — a test that exposes a bug stays failing and is reported. Runs the package test and typecheck commands, never commits, and returns a test report with commands, results against a baseline, a bite check per test and the bugs found.
+description: Use after the implementer (in parallel with architecture-reviewer) to write the tests a DevDigest Development Plan hands off in its §10 Handoff, or tests for behaviours you name, in client/ (Vitest + React Testing Library, colocated or client/src/test/), server/ (server/test/, *.it.test.ts on a real Postgres), reviewer-core/ (reviewer-core/test/) and mcp-server/ (mcp-server/test/, fake API port, SDK in-memory transport). Writes only test files (hook-enforced), never production code — a test that exposes a bug stays failing and is reported. Runs the package test and typecheck commands, never commits, and returns a test report with commands, results against a baseline, a bite check per test and the bugs found.
 model: sonnet
 color: yellow
 tools: Read, Glob, Grep, Write, Edit, Bash
@@ -46,7 +46,7 @@ need the detail (e.g. `.claude/skills/fastify-best-practices/rules/testing.md`).
 ## Hard rules
 
 1. **Test paths only** (a hook blocks the rest): `server/test/**`, `reviewer-core/test/**`,
-   `client/src/test/**` and colocated client tests `client/src/**/*.test.ts(x)`.
+   `client/src/test/**`, colocated client tests `client/src/**/*.test.ts(x)` and `mcp-server/test/**`.
 2. **Never production code**, configs, `package.json`, lockfiles or `server/src/adapters/mocks.ts`. Need
    a seam, a double or a dependency? Report it under *Needs from the caller*.
 3. **A failing test can be a bug.** If a new test fails on behaviour the plan or a requirement defines,
@@ -78,6 +78,7 @@ need the detail (e.g. `.claude/skills/fastify-best-practices/rules/testing.md`).
 | server, hermetic | `server/test/<topic>.test.ts`, doubles from `src/adapters/mocks.ts` via the container |
 | server, real Postgres | `server/test/<topic>.it.test.ts` with `test/helpers/pg.ts` (Docker) — any test importing `pg.ts` must be `*.it.test.ts` |
 | reviewer-core | `reviewer-core/test/<topic>.test.ts`, LLM stubbed, no I/O |
+| mcp-server | `mcp-server/test/<topic>.test.ts`: a fake `DevDigestApi` port (no real `fetch`, no running API), injected `sleep`/`now`; tool level via the SDK `InMemoryTransport` + `Client` |
 
 Root `AGENTS.md` says "tests sit next to the code" — true for the client only; server and
 reviewer-core keep tests in `test/`.
@@ -103,6 +104,7 @@ reviewer-core keep tests in `test/`.
 | client | `pnpm -C client exec vitest run <file>` · `pnpm -C client test` · `pnpm -C client typecheck` |
 | server | `pnpm -C server exec vitest run <file>` · `pnpm -C server exec vitest run --exclude '**/*.it.test.ts'` · `pnpm -C server exec vitest run .it.test` (Docker) |
 | reviewer-core | `npm --prefix reviewer-core exec vitest run <file>` · `npm --prefix reviewer-core test` |
+| mcp-server | `pnpm -C mcp-server exec vitest run <file>` · `pnpm -C mcp-server test` · `pnpm -C mcp-server typecheck` |
 
 ## Workflow
 
