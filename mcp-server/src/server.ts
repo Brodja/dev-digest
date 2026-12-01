@@ -28,6 +28,6 @@ export function createServer(deps: ServerDeps): McpServer {
   registerRunAgentOnPr(server, deps);
   registerGetFindings(server, deps.api);
   registerGetConventions(server, deps.api);
-  registerGetBlastRadius(server);
+  registerGetBlastRadius(server, deps);
   return server;
 }

@@ -1,5 +1,6 @@
 import type {
   AgentListItem,
+  BlastRadiusResponse,
   ConventionsState,
   PrDetail,
   PrMeta,
@@ -24,6 +25,7 @@ export interface DevDigestApi {
   listReviews(prId: string, opts?: RequestOptions): Promise<ReviewRecord[]>;
   getConventions(repoId: string, opts?: RequestOptions): Promise<ConventionsState>;
   startReview(prId: string, agentId: string, opts?: RequestOptions): Promise<ReviewRunResponse>;
+  getBlast(prId: string, opts?: RequestOptions): Promise<BlastRadiusResponse>;
 }
 
 /** The API answered with a non-2xx status. */

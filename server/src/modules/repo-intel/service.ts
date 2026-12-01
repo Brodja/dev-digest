@@ -296,7 +296,7 @@ export class RepoIntelService implements RepoIntel {
 
     return {
       changedSymbols,
-      callers: callerRows,
+      callers: capCallersPerSymbol(callerRows),
       impactedEndpoints: [...endpoints],
       degraded: true,
       reason: 'no_data',
@@ -383,7 +383,7 @@ export class RepoIntelService implements RepoIntel {
 
     return {
       changedSymbols,
-      callers: callers.slice(0, MAX_CALLERS_PER_SYMBOL),
+      callers: capCallersPerSymbol(callers),
       impactedEndpoints: [...endpoints],
       factsByFile,
       degraded: false,
@@ -730,6 +730,21 @@ const JUNK_PATH_PATTERNS = [
 function isJunkPath(path: string): boolean {
   const lower = path.toLowerCase();
   return JUNK_PATH_PATTERNS.some((p) => lower.includes(p));
+}
+
+/**
+ * Keep at most `MAX_CALLERS_PER_SYMBOL` callers per changed symbol (`viaSymbol`),
+ * preserving the input order (rank-descending on the persistent path). A single
+ * global slice would let one hot symbol crowd every other symbol out.
+ */
+function capCallersPerSymbol(callers: BlastCallerRow[]): BlastCallerRow[] {
+  const perSymbol = new Map<string, number>();
+  return callers.filter((c) => {
+    const n = perSymbol.get(c.viaSymbol) ?? 0;
+    if (n >= MAX_CALLERS_PER_SYMBOL) return false;
+    perSymbol.set(c.viaSymbol, n + 1);
+    return true;
+  });
 }
 
 /** Enclosing top-level (bare-name) symbol for a line, from persistent rows. */

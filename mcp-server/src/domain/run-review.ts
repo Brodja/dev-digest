@@ -44,14 +44,14 @@ export async function runAndWait(
   const { api, sleep, now } = deps;
   const started = now();
   const budget = createBudget(now, WAIT_DEADLINE_MS);
-  const limited = withBudget(api, budget);
+  const limited = withBudget(api, budget, 'run_agent_on_pr');
   const repo = await resolveRepo(limited, input.repo);
   const pr = await resolvePull(limited, repo, input.pr);
   const agent = await resolveAgent(limited, input.agent);
 
   // The API fills pr_files (the fallback diff) only on GET /pulls/:id; without it a fresh PR can be reviewed on an empty diff.
   // A failed warm-up is not fatal: the review still runs, possibly on a thinner diff.
-  if (budget.remainingMs() <= 0) throw budgetExhausted();
+  if (budget.remainingMs() <= 0) throw budgetExhausted('run_agent_on_pr');
   try {
     await api.getPull(pr.id, { timeoutMs: budget.timeout(WARMUP_TIMEOUT_MS) });
   } catch (err) {

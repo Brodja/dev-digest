@@ -14,6 +14,24 @@ export const finding = (severity: string, file: string, start_line: number, extr
 export const review = (run_id: string, findings: unknown[], extra: Record<string, unknown> = {}) =>
   ({ run_id, kind: 'review', verdict: 'request_changes', score: 55, findings, ...extra }) as never;
 
+/** A valid BlastRadiusResponse; override any field. */
+export const blastRes = (extra: Record<string, unknown> = {}) =>
+  ({
+    changed_symbols: [{ name: 'alpha', file: 'src/a.ts', kind: 'function' }],
+    downstream: [
+      { symbol: 'alpha', callers: [{ name: 'useA', file: 'src/x.ts', line: 7 }], endpoints_affected: ['GET /x'], crons_affected: [] },
+    ],
+    summary: '1 changed symbol(s), 1 caller(s), 1 endpoint(s), 0 cron(s)',
+    counts: { symbols: 1, callers: 1, endpoints: 1, crons: 0 },
+    degraded: false,
+    reason: null,
+    index_status: 'full',
+    blob_ref: 'abc123',
+    max_callers: 20,
+    callers_truncated: false,
+    ...extra,
+  }) as never;
+
 /** A fake DevDigestApi: every method is overridable; calls are recorded in order. */
 export function fakeApi(over: Partial<DevDigestApi> = {}) {
   const calls: string[] = [];
@@ -32,6 +50,7 @@ export function fakeApi(over: Partial<DevDigestApi> = {}) {
     listReviews: wrap('listReviews', []),
     getConventions: wrap('getConventions', { scan: null, candidates: [] }),
     startReview: wrap('startReview', { runs: [{ run_id: U(500) }] }),
+    getBlast: wrap('getBlast', blastRes()),
   };
   return { api, calls };
 }

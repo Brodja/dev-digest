@@ -33,6 +33,7 @@ import { AgentsRepository } from '../modules/agents/repository.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
+import { MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { SkillsService } from '../modules/skills/service.js';
 import { IntentService } from '../modules/intent/service.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
@@ -167,6 +168,11 @@ export class Container {
     if (this.overrides.repoIntel) return this.overrides.repoIntel;
     this._repoIntel ??= new RepoIntelService(this);
     return this._repoIntel;
+  }
+
+  /** Blast-radius limits: the per-symbol caller cap the index applies (reported to clients). */
+  get blastLimits(): { readonly maxCallers: number } {
+    return { maxCallers: MAX_CALLERS_PER_SYMBOL };
   }
 
   /** Import-graph builder (dependency-cruiser). T3 indexer pipeline only. */

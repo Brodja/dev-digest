@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/server.js';
-import { U, agent, fakeApi, fakeClock, finding, review, run } from './helpers.js';
+import { U, agent, blastRes, fakeApi, fakeClock, finding, review, run } from './helpers.js';
 import type { DevDigestApi } from '../src/api/port.js';
 
 const clients: Client[] = [];
@@ -76,11 +76,28 @@ describe('MCP tool level', () => {
     expect(r.structuredContent).toMatchObject({ status: 'done', verdict: 'approve', run_id: RID });
   });
 
-  it('get_blast_radius always returns isError with Next', async () => {
-    const { client } = await connect();
+  it('get_blast_radius passes outputSchema validation after listTools and mirrors the text', async () => {
+    const { client } = await connect({
+      getBlast: async () =>
+        blastRes({ degraded: true, reason: 'index_partial', index_status: 'partial', blob_ref: 'main' }),
+    });
+    await client.listTools(); // the SDK validates structuredContent only for tools it cached
+    const r = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/shop', pr: 3 } });
+    expect(r.isError).toBeFalsy();
+    expect(JSON.parse(text(r))).toEqual(r.structuredContent);
+    expect(r.structuredContent).toMatchObject({
+      degraded: true,
+      reason: 'index_partial',
+      counts: { symbols: 1, callers: 1, endpoints: 1, crons: 0 },
+      omitted: { changed_symbols: 0, downstream: 0, callers: 0 },
+    });
+  });
+
+  it('get_blast_radius output that violates the schema is an error, not a silent success', async () => {
+    const { client } = await connect({ getBlast: async () => blastRes({ counts: 'many' }) });
+    await client.listTools();
     const r = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/shop', pr: 3 } });
     expect(r.isError).toBe(true);
-    expect(text(r)).toContain('Next:');
   });
 
   it('expected failures are isError text with Valid/Next; unknown tool and bad args are isError too', async () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BlastRadius } from '@devdigest/shared';
+import type { BlastView } from '../domain/blast.js';
 import type { AgentsView } from '../domain/agents.js';
 import type { ConventionsView } from '../domain/conventions.js';
 import type { FindingsView } from '../domain/findings.js';
@@ -82,7 +82,7 @@ export const GetConventionsOut = {
   ),
 };
 
-/** Mirrors BlastRadius (server/src/vendor/shared/contracts/brief.ts) + degraded/reason. */
+/** Mirrors BlastRadiusResponse (server/src/vendor/shared/contracts/{brief,review-api}.ts) + `omitted`. */
 export const GetBlastRadiusOut = {
   changed_symbols: z.array(z.object({ name: z.string(), file: z.string(), kind: z.string() })),
   downstream: z.array(
@@ -94,11 +94,28 @@ export const GetBlastRadiusOut = {
     }),
   ),
   summary: z.string(),
+  counts: z.object({
+    symbols: z.number().int(),
+    callers: z.number().int(),
+    endpoints: z.number().int(),
+    crons: z.number().int(),
+  }),
   degraded: z.boolean(),
-  reason: z.string().nullable(),
+  reason: z
+    .enum(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data'])
+    .nullable(),
+  index_status: z.enum(['full', 'partial', 'degraded', 'failed']),
+  blob_ref: z.string().min(1),
+  max_callers: z.number().int().positive(),
+  callers_truncated: z.boolean(),
+  omitted: z.object({
+    changed_symbols: z.number().int(),
+    downstream: z.number().int(),
+    callers: z.number().int(),
+    endpoints: z.number().int(),
+    crons: z.number().int(),
+  }),
 };
-
-export type BlastRadiusOut = BlastRadius & { degraded: boolean; reason: string | null };
 
 // ---- Compile-time check: each output schema and its domain view type describe the same shape ----
 type Shape<S extends z.ZodRawShape> = z.infer<z.ZodObject<S>>;
@@ -109,5 +126,5 @@ export const OUTPUT_SHAPES_MATCH_DOMAIN: [
   Same<Shape<typeof RunAgentOut>, RunReviewResult>,
   Same<Shape<typeof GetFindingsOut>, FindingsView>,
   Same<Shape<typeof GetConventionsOut>, ConventionsView>,
-  Same<Shape<typeof GetBlastRadiusOut>, BlastRadiusOut>,
+  Same<Shape<typeof GetBlastRadiusOut>, BlastView>,
 ] = [true, true, true, true, true];

@@ -1,4 +1,8 @@
 {
+  "title": "Blast radius",
+  "loading": "Loading the blast radius",
+  "error": "Couldn't load the blast radius.",
+  "retry": "Retry",
   "stat": {
     "symbols": "symbols",
     "callers": "callers",
@@ -7,12 +11,34 @@
   },
   "view": {
     "tree": "tree",
-    "graph": "graph"
+    "graph": "graph",
+    "aria": "Blast radius view"
   },
   "callerCount": "{count} callers",
   "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "emptyDegraded": "The repo index has no data for these files, so no callers could be listed.",
+  "truncated": "Showing the top {count} callers per symbol.",
+  "incomplete": "Index incomplete",
+  "reason": {
+    "flag_off": "repo intelligence is turned off",
+    "index_failed": "the last index run failed",
+    "index_partial": "some files are not indexed",
+    "repo_too_large": "the repository is too large to index",
+    "no_data": "no index data for this PR"
+  },
+  "resync": "Resync",
+  "resyncAria": "Resync the repo index",
+  "resyncQueued": "Resync started. Reload the blast radius when it finishes.",
+  "endpoints": "Endpoints",
+  "crons": "Cron jobs",
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "legend": {
+      "symbol": "changed symbol",
+      "caller": "callers",
+      "endpoint": "endpoints affected",
+      "cron": "cron/jobs"
+    }
   }
 }

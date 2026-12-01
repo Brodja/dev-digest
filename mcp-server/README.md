@@ -19,7 +19,7 @@ First time: `pnpm -C mcp-server install`.
 
 ## Tools
 
-`list_agents` · `run_agent_on_pr` · `get_findings` · `get_conventions` · `get_blast_radius` (placeholder until homework L04).
+`list_agents` · `run_agent_on_pr` · `get_findings` · `get_conventions` · `get_blast_radius` (changed symbols, callers, endpoints and crons from the prebuilt repo index).
 Details: [docs/tools.md](docs/tools.md).
 
 ## Try it

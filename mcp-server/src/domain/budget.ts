@@ -18,18 +18,23 @@ export function createBudget(now: () => number, totalMs: number): Budget {
   };
 }
 
-export function budgetExhausted(): ToolFailure {
+/** The tools that own a time budget; the exhausted-budget error names the one that ran out. */
+export type BudgetTool = 'run_agent_on_pr' | 'get_blast_radius';
+
+export function budgetExhausted(tool: BudgetTool): ToolFailure {
   return new ToolFailure(
-    'The time budget for this call ran out before the review could be started',
+    tool === 'run_agent_on_pr'
+      ? 'The time budget for this call ran out before the review could be started'
+      : 'The time budget for this call ran out',
     [],
-    'retry run_agent_on_pr',
+    `retry ${tool}`,
   );
 }
 
 /** The api with every request limited to `min(30 s, remaining)`; refuses new requests once the budget is gone. */
-export function withBudget(api: DevDigestApi, budget: Budget): DevDigestApi {
+export function withBudget(api: DevDigestApi, budget: Budget, tool: BudgetTool): DevDigestApi {
   const opts = () => {
-    if (budget.remainingMs() <= 0) throw budgetExhausted();
+    if (budget.remainingMs() <= 0) throw budgetExhausted(tool);
     return { timeoutMs: budget.timeout(HTTP_TIMEOUT_MS) };
   };
   return {
@@ -41,5 +46,6 @@ export function withBudget(api: DevDigestApi, budget: Budget): DevDigestApi {
     listReviews: (prId) => api.listReviews(prId, opts()),
     getConventions: (repoId) => api.getConventions(repoId, opts()),
     startReview: (prId, agentId) => api.startReview(prId, agentId, opts()),
+    getBlast: (prId) => api.getBlast(prId, opts()),
   };
 }
