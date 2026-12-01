@@ -164,6 +164,7 @@ const TEST_PATHS = [
   /^reviewer-core\/test\/.+/,
   /^client\/src\/test\/.+/,
   /^client\/src\/(.+\/)?[^/]+\.test\.tsx?$/, // colocated client tests: <Name>/<Name>.test.tsx
+  /^mcp-server\/test\/.+/,
 ];
 
 function guardTestWriterFile() {
@@ -175,7 +176,7 @@ function guardTestWriterFile() {
   if (!TEST_PATHS.some((re) => re.test(rel))) {
     block(
       `test-writer may write only test files: server/test/**, reviewer-core/test/**, client/src/test/**, ` +
-        `client/src/**/*.test.ts(x) — refused '${rel}'. Production code, configs and package files are out: report the need instead`,
+        `client/src/**/*.test.ts(x), mcp-server/test/** — refused '${rel}'. Production code, configs and package files are out: report the need instead`,
     );
   }
   return allow();
@@ -184,7 +185,7 @@ function guardTestWriterFile() {
 // ------------------------------------------------------------------------------------------- doc-writer
 
 const DOC_DENY = /^docs\/(plans|agent-prompts|agent-skills)\//;
-const DOC_PATHS = [/^docs\/.+\.md$/, /^(client|server|reviewer-core|e2e)\/docs\/.+\.md$/];
+const DOC_PATHS = [/^docs\/.+\.md$/, /^(client|server|reviewer-core|e2e|mcp-server)\/docs\/.+\.md$/];
 
 function guardDocWriterFile() {
   const { abs, rel, lc, inside } = target();

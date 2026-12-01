@@ -98,6 +98,8 @@ rule("test-writer: Write/Edit only test paths", [
   ["test-writer", write("client/src/test/zz-helpers.ts"), 0],
   ["test-writer", write("client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/FindingCard.test.tsx"), 0],
   ["test-writer", write(abs("client/src/components/RunCostBadge/RunCostBadge.test.tsx")), 0],
+  ["test-writer", write("mcp-server/test/zz-resolve.test.ts"), 0],
+  ["test-writer", write("mcp-server/test/helpers/fake-api.ts"), 0],
 ]);
 
 rule("test-writer: production code, configs and escapes are blocked", [
@@ -107,11 +109,16 @@ rule("test-writer: production code, configs and escapes are blocked", [
   ["test-writer", write("server/test/../src/app.ts"), 2],
   ["test-writer", write("e2e/specs/08-zz.flow.json"), 2],
   ["test-writer", write("SERVER/TEST/zz.test.ts"), 2],
+  ["test-writer", edit("mcp-server/src/index.ts"), 2],
+  ["test-writer", write("mcp-server/src/domain/zz.test.ts"), 2],
+  ["test-writer", edit("mcp-server/package.json"), 2],
+  ["test-writer", write("mcp-server/test/../src/server.ts"), 2],
 ]);
 
 rule("test-writer: shared denies inside test paths", [
   ["test-writer", write("client/src/vendor/shared/zz.test.ts"), 2],
   ["test-writer", write("server/test/.env"), 2],
+  ["test-writer", write("mcp-server/test/node_modules/zz.test.ts"), 2],
   ["test-writer", write("client/src/test/node_modules/zz.test.ts"), 2],
 ]);
 
@@ -126,6 +133,9 @@ rule("test-writer: implementer's shell denylist, nothing else routed", [
 rule("doc-writer: Markdown under docs/ and <pkg>/docs/", [
   ["doc-writer", write("docs/architecture/review-flow.md"), 0],
   ["doc-writer", write("server/docs/run-lifecycle.md"), 0],
+  ["doc-writer", write("mcp-server/docs/tools.md"), 0],
+  ["doc-writer", write("mcp-server/src/tools/x.md"), 2],
+  ["doc-writer", write("mcp-server/docs/x.ts"), 2],
   ["doc-writer", write(abs("docs/adr/0001-x.md")), 0],
   ["doc-writer", write("docs/x.ts"), 2],
   ["doc-writer", write("server/src/x.md"), 2],
