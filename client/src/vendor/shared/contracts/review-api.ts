@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { Finding, Verdict } from './findings.js';
-import { Intent, IntentConfidence, IntentSource, SmartDiff } from './brief.js';
+import {
+  BlastCounts,
+  BlastDegradedReason,
+  BlastIndexStatus,
+  BlastRadius,
+  Intent,
+  IntentConfidence,
+  IntentSource,
+  SmartDiff,
+} from './brief.js';
 
 /**
  * A2 — Review-Core API surface contracts. These extend the core
@@ -74,3 +83,17 @@ export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 /** Smart-diff response for a PR (the SmartDiff). */
 export const SmartDiffResponse = SmartDiff;
 export type SmartDiffResponse = z.infer<typeof SmartDiffResponse>;
+
+/** Blast-radius response for a PR: the BlastRadius plus counts and index health. */
+export const BlastRadiusResponse = BlastRadius.extend({
+  counts: BlastCounts,
+  degraded: z.boolean(),
+  reason: BlastDegradedReason.nullable(),
+  index_status: BlastIndexStatus,
+  /** Git ref (indexed sha, else the default branch) that caller `file:line` links resolve against. */
+  blob_ref: z.string().min(1),
+  /** Per-symbol caller cap applied by the index. */
+  max_callers: z.number().int().positive(),
+  callers_truncated: z.boolean(),
+});
+export type BlastRadiusResponse = z.infer<typeof BlastRadiusResponse>;

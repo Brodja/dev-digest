@@ -1,5 +1,6 @@
 import type {
   AgentListItem,
+  BlastRadiusResponse,
   ConventionsState,
   PrDetail,
   PrMeta,
@@ -81,5 +82,8 @@ export class HttpDevDigestApi implements DevDigestApi {
   }
   startReview(prId: string, agentId: string, opts?: RequestOptions): Promise<ReviewRunResponse> {
     return this.request('POST', `/pulls/${this.id(prId)}/review`, { agentId }, opts);
+  }
+  getBlast(prId: string, opts?: RequestOptions): Promise<BlastRadiusResponse> {
+    return this.request('GET', `/pulls/${this.id(prId)}/blast`, undefined, opts);
   }
 }

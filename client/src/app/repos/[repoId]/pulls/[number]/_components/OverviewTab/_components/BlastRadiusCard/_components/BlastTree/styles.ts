@@ -1,0 +1,40 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  list: { display: "flex", flexDirection: "column", gap: 2 } satisfies CSSProperties,
+  header: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    width: "100%",
+    padding: "5px 6px",
+    borderRadius: 6,
+    border: "none",
+    cursor: "pointer",
+    textAlign: "left",
+    color: "var(--text-primary)",
+  } satisfies CSSProperties,
+  chevron: { color: "var(--text-muted)", transition: "transform .12s" } satisfies CSSProperties,
+  symbolIcon: { color: "var(--accent)" } satisfies CSSProperties,
+  symbol: { fontSize: 12.5, fontWeight: 600 } satisfies CSSProperties,
+  count: { fontSize: 11, color: "var(--text-muted)", marginLeft: "auto" } satisfies CSSProperties,
+  body: { padding: "4px 0 8px 14px" } satisfies CSSProperties,
+  callers: {
+    margin: 0,
+    padding: 0,
+    listStyle: "none",
+    display: "flex",
+    flexDirection: "column",
+    gap: 3,
+  } satisfies CSSProperties,
+  caller: {
+    display: "flex",
+    alignItems: "center",
+    gap: 7,
+    fontSize: 12.5,
+    paddingLeft: 12,
+  } satisfies CSSProperties,
+  callerIcon: { color: "var(--text-muted)", flexShrink: 0 } satisfies CSSProperties,
+  callerName: { color: "var(--text-muted)", fontSize: 12 } satisfies CSSProperties,
+  chips: { display: "flex", gap: 6, flexWrap: "wrap", padding: "8px 0 2px 12px" } satisfies CSSProperties,
+} as const;
