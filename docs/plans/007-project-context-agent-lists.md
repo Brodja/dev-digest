@@ -135,30 +135,30 @@ Spec Non-goals. Plan 008: AC-36…AC-49, NFR-1…NFR-4, C-9…C-11, U-1, U-2, U-
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-19 | T4 | H1 (unit) | — |
-| AC-20 | T2, T3, T4 | H2 (int, unit) | — |
-| AC-21 | T2, T3, T4 | H3 (int, unit) | — |
-| AC-22 | T2, T4 | H4 (unit) | — |
-| AC-23 | T3, T4 | H5 (unit) | — |
-| AC-24 | T4 | H6 (unit) | — |
-| AC-25 | T4 | H7 (unit) | — |
-| AC-26 | T3, T4 | H8 (unit) | — |
-| AC-27 | T3, T4 | H9 (unit) | — |
-| AC-28 | T4 | H10 (unit) | — |
-| AC-29 | T4 | H11 (unit) | — |
-| AC-30 | T4 | H12 (unit) | — |
-| AC-31 | T2 | H13 (int) | — |
-| AC-32 | T1, T2 | H14 (int) | — |
-| AC-33 | T2 | H15 (int) | — |
-| AC-34 | T1, T2 | H16 (int) | — |
-| AC-35 | T1 | H17 (int) | — |
-| AC-50 | T2, T3 | H18 (int, unit) | — |
-| NFR-6 | T3, T4 | H19 (unit) | — |
-| NFR-7 | T3, T4 | H20 (unit) | — |
-| NFR-8 | T1 | H21 (check) | — |
-| C-3 | T2, T3 | H25 (int) | — |
-| C-5 | T1, T2, T3 | H22 (int) | — |
-| C-6 | T1, T3 | H23 (unit) | — |
-| C-8 | T1, T2, T3 | H24 (int) | — |
-| U-3 | T3, T4 | H8 (via AC-26) | — |
-| U-5 | T1, T2 | H14 (via AC-32) | — |
+| AC-19 | T4 | H1 (unit) | 9db6b2b |
+| AC-20 | T2, T3, T4 | H2 (int, unit) | 9db6b2b |
+| AC-21 | T2, T3, T4 | H3 (int, unit) | 9db6b2b |
+| AC-22 | T2, T4 | H4 (unit) | 9db6b2b |
+| AC-23 | T3, T4 | H5 (unit) | 9db6b2b |
+| AC-24 | T4 | H6 (unit) | 9db6b2b |
+| AC-25 | T4 | H7 (unit) | 9db6b2b |
+| AC-26 | T3, T4 | H8 (unit) | 9db6b2b |
+| AC-27 | T3, T4 | H9 (unit) | 9db6b2b |
+| AC-28 | T4 | H10 (unit) | 9db6b2b |
+| AC-29 | T4 | H11 (unit) | 9db6b2b |
+| AC-30 | T4 | H12 (unit) | 9db6b2b |
+| AC-31 | T2 | H13 (int) | 9db6b2b |
+| AC-32 | T1, T2 | H14 (int) | 9db6b2b |
+| AC-33 | T2 | H15 (int) | 9db6b2b |
+| AC-34 | T1, T2 | H16 (int) | 9db6b2b |
+| AC-35 | T1 | H17 (int) | 9db6b2b |
+| AC-50 | T2, T3 | H18 (int, unit) | 9db6b2b |
+| NFR-6 | T3, T4 | H19 (unit) | 9db6b2b |
+| NFR-7 | T3, T4 | H20 (unit) | 9db6b2b |
+| NFR-8 | T1 | H21 (check) | 9db6b2b |
+| C-3 | T2, T3 | H25 (int) | 9db6b2b |
+| C-5 | T1, T2, T3 | H22 (int) | 9db6b2b |
+| C-6 | T1, T3 | H23 (unit) | 9db6b2b |
+| C-8 | T1, T2, T3 | H24 (int) | 9db6b2b |
+| U-3 | T3, T4 | H8 (via AC-26) | 9db6b2b |
+| U-5 | T1, T2 | H14 (via AC-32) | 9db6b2b |
