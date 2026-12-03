@@ -64,7 +64,7 @@ flowchart LR
 - **Depends on:** T1
 - **Skills:** onion-architecture, fastify-best-practices, drizzle-orm-patterns, zod, security
 - **INSIGHTS:** —
-- **Steps:** 1. `CONTEXT_DISCOVERY_ROOTS` to `AppConfig.contextRoots` (split `;`) + `.env.example` comment. 2. `constants.ts`: default globs, `SKIP_DIRS`, cap 500, `MAX_CHECKOUT_FILE_BYTES`. 3. Pure `helpers.ts`: `resolveRoots`, `compileGlob` (`**`, `*`, `?`, `{a,b}`; dots plain), `isDocumentPath`, `docTypeOf`. 4. `repository.ts`: `getRepoClone`. 5. Service: `synced_at` from `container.repoIntel.getIndexState` (epoch 0 = null); no clone: `clone_available: false`; else, in this order: `list` → AC-3 skips → root match → sort → `stat` checks → `total_files` → slice 500 → only then `readText` (UTF-8) + `renderProjectContextBlock` tokens (≤ 16 parallel); `used_by: []`. Document route: same checks. No git/GitHub call. 6. Thin `routes.ts`, registered.
+- **Steps:** 1. `CONTEXT_DISCOVERY_ROOTS` to `AppConfig.contextRoots` (split `;`) + `.env.example` comment. 2. `constants.ts`: default globs, `SKIP_DIRS`, cap 500, `MAX_CHECKOUT_FILE_BYTES`. 3. Pure `helpers.ts`: `resolveRoots`, `compileGlob` (`**`, `*`, `?`, `{a,b}`; dots plain), `isDocumentPath`, `docTypeOf`. 4. `repository.ts`: `getRepoClone`. 5. Service: `synced_at` from `container.repoIntel.getIndexState` (epoch 0 = null); no clone: `clone_available: false`; else, in this order: `list` → AC-3 skips → root match → sort → `stat` checks → slice 500 → only then `readText` (UTF-8) + `renderProjectContextBlock` tokens (≤ 16 parallel) → `total_files` (stat-passing minus failed slice reads; `truncated` = the cap cut files, §12); `used_by: []`. Document route: same checks. No git/GitHub call. 6. Thin `routes.ts`, registered.
 - **Acceptance:** - [ ] seeded repo: `clone_available: false` - [ ] `?path=../x.md` 422; deleted file 404 - [ ] only the slice is read - [ ] `compileGlob` pure, exported for H26
 - **Verify:** `curl.exe -s http://localhost:3001/repos/<seeded id>/context` shows `"clone_available":false`
 
@@ -145,7 +145,7 @@ flowchart LR
   - 2026-12-03 — Q: `synced_at` source → A: "repo_index_state (Recommended)" → T2
   - 2026-12-03 — Q: sidebar label, NFR-7 → A: "navLabel у ShellContext (Recommended)" → T5
   - 2026-12-03 — Q: token block → A: "renderProjectContextBlock (Recommended)" → T1, T2
-  - 2026-12-03 — interpretations, no objection: `;` separator, own glob matcher, `docs/INSIGHTS.md` = `docs`, `total_files` = after `stat` checks, before the 500 cap (UTF-8 read only in the slice; a failing slice file is dropped), footer N = listed (T2, T4); Refresh = re-GET, `Markdown` reused (T3, T4); `CloneFiles` port (T1); EPERM skip (H4); implementer writes flow 08 (T5)
+  - 2026-12-03 — interpretations, no objection: `;` separator, own glob matcher, `docs/INSIGHTS.md` = `docs`, `total_files` = files passing `stat` minus the files of the 500-slice whose UTF-8 read fails (UTF-8 read only in the slice, files past the cap are never read; without truncation `total_files` = listed documents; `truncated` = the 500 cap cut files; refined 2026-12-03 at the /run-plan 006 checkpoint, B1 — T2 step 5 aligned), footer N = listed (T2, T4); Refresh = re-GET, `Markdown` reused (T3, T4); `CloneFiles` port (T1); EPERM skip (H4); implementer writes flow 08 (T5)
   - 2026-12-03 — cross-review: accepted T2 order, H26, H10, AC-11 footer, state tests; rejected CI mirror check (out of P1)
 - Cross-model review: Qwen3.7-Plus — 3 major, 3 minor; прийнято 5, відхилено 1
 - **Back to spec-creator:** none

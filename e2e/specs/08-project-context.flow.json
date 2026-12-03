@@ -1,0 +1,11 @@
+{
+  "name": "Open Project Context from the sidebar (seeded repo, no clone)",
+  "description": "From the seeded repo's PR list, click the Project Context sidebar item and confirm the /repos/<id>/context route says the repository is not cloned yet. Read-only: no Refresh click. Assumes a freshly-seeded DB where the demo repo acme/payments-api has no clone on disk (see e2e/README.md).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["find", "text", "Project Context", "click"], "label": "click the Project Context sidebar item" },
+    { "cmd": ["wait", "--url", "/context"], "label": "navigate to the Project Context route" },
+    { "cmd": ["wait", "--text", "not cloned yet"], "label": "the repository is reported as not cloned yet" }
+  ]
+}

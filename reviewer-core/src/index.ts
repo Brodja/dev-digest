@@ -17,6 +17,7 @@ export {
   wrapUntrusted,
   renderSkillBlock,
   renderIntentBlock,
+  renderProjectContextBlock,
   type IntentBlock,
   type PromptParts,
   type AssembledPrompt,

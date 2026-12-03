@@ -11,6 +11,7 @@ import type {
   FeatureModelId,
   LLMProvider,
   Tokenizer,
+  CloneFiles,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -40,6 +41,7 @@ import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
 import { FflateArchiveReader } from '../adapters/archive/fflate.js';
+import { FsCloneFiles } from '../adapters/clone-files/index.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -67,6 +69,8 @@ export interface ContainerOverrides {
   tokenizer?: Tokenizer;
   /** In-memory zip reader for skill import. */
   archive?: ArchiveReader;
+  /** Read-only clone file access (Project Context). */
+  cloneFiles?: CloneFiles;
 }
 
 export class Container {
@@ -95,6 +99,7 @@ export class Container {
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _archive?: ArchiveReader;
+  private _cloneFiles?: CloneFiles;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -194,6 +199,13 @@ export class Container {
     if (this.overrides.archive) return this.overrides.archive;
     this._archive ??= new FflateArchiveReader();
     return this._archive;
+  }
+
+  /** Read-only, jailed view of repo clones (Project Context). */
+  get cloneFiles(): CloneFiles {
+    if (this.overrides.cloneFiles) return this.overrides.cloneFiles;
+    this._cloneFiles ??= new FsCloneFiles();
+    return this._cloneFiles;
   }
 
   /**

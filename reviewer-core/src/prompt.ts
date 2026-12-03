@@ -88,6 +88,25 @@ export function wrapUntrusted(label: string, content: string): string {
   return `<untrusted source="${label}">\n${safe}\n</untrusted>`;
 }
 
+/** Encode characters that could break out of the `source` attribute. */
+function escapePath(path: string): string {
+  return path
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('\r', '&#13;')
+    .replaceAll('\n', '&#10;');
+}
+
+/**
+ * One project-context document as a review sends it: delimiter-wrapped as
+ * untrusted data. Exported so callers can count tokens on the same text.
+ */
+export function renderProjectContextBlock(doc: { path: string; text: string }): string {
+  return wrapUntrusted(`project-context:${escapePath(doc.path)}`, doc.text);
+}
+
 /**
  * One linked skill, resolved by the caller (DB in the studio). `trusted` comes
  * from the skill's source: false for imported skills, which are then wrapped as
