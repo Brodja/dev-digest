@@ -29,12 +29,13 @@ One pattern per AC (combine WHILE + WHEN only when needed):
 - **Goals.** Each goal `G-n` names the ACs that deliver it, and every AC serves a goal.
 - **IDs.** `AC-1`, `AC-2`, … in the order written; each AC names its user story (`US-n`). IDs are never
   renumbered or reused. A removed criterion stays in place as `~~AC-4~~ removed YYYY-MM-DD — <reason>`;
-  plans skip it.
-- **Citing.** Plans and tests cite the short form `AC-n` / `NFR-n`, because the plan header names the
-  Spec ID. The full form `SPEC-YYYY-MM-DD-<slug>/AC-n` is used only when one spec cites another.
+  plans skip it. The same rules hold for `NFR-n`, contracts `C-n` and untrusted inputs `U-n` (below).
+- **Citing.** Plans and tests cite the short form `AC-n` / `NFR-n` / `C-n` / `U-n`, because the plan
+  header names the Spec ID. The full form `SPEC-YYYY-MM-DD-<slug>/AC-n` is used only when one spec cites
+  another.
 - **Phases.** If a spec has more than about 10 ACs, split it into phases `P1`, `P2`, …: each phase is a
   shippable result with its own ACs, and each phase gets its own plan.
-- **Verify** goes under every AC and NFR: the level and the check a test makes or a person sees:
+- **Verify** goes under every AC and NFR (for `C-n` and `U-n` see below): the level and the check a test makes or a person sees:
 
 | Level | Use for |
 |-------|---------|
@@ -50,12 +51,17 @@ One pattern per AC (combine WHILE + WHEN only when needed):
   back to spec-creator.
 - Shapes that stay inside one package (in-process) are **examples only**; the plan may change them.
 - Describe shapes with tables or JSON examples, not Zod code.
+- **IDs.** Every API, SSE or MCP shape gets an ID `C-1`, `C-2`, … in the first column of each of its
+  table rows, so plans, tests and the plan-verifier matrix can cite it. Internal shapes get `—`: they are
+  examples, not requirements.
+- **Verify** for every `C-n` is the same and is not written out: a test or check compares the contract
+  and the real response, event or tool result with the table, field by field (name, type, required).
 
 ### Untrusted inputs
 
 - Anything that does not come from DevDigest's own code is untrusted: PR text, the diff, files of a
-  cloned repo, MCP output, design sources and model output. Each such input needs an AC that says how the
-  feature handles it.
+  cloned repo, MCP output, design sources and model output. Each such input gets an ID `U-1`, `U-2`, …
+  and names the AC that says how the feature handles it; that AC's *Verify* checks it.
 - Untrusted text that reaches a model is passed as data inside `wrapUntrusted` (`reviewer-core/AGENTS.md`).
   It never overrides the review policy.
 
@@ -126,9 +132,11 @@ sequenceDiagram
 
 ## Contracts (data shapes)
 <only when data crosses a module boundary; otherwise "n/a">
-| Shape | Surface | Field | Type | Required | Meaning |
-|-------|---------|-------|------|----------|---------|
-<Surface: API · SSE · MCP — behaviour, fixed by this spec; internal — example only. API fields in snake_case.>
+| ID | Shape | Surface | Field | Type | Required | Meaning |
+|----|-------|---------|-------|------|----------|---------|
+| C-1 | <response or event name> | API | <field> | <type> | yes | <meaning> |
+| — | <in-process shape> | internal | <field> | <type> | no | <meaning> |
+<ID: C-n on every row of an API · SSE · MCP shape (behaviour, fixed by this spec); `—` for internal (example only). API fields in snake_case.>
 
 ## Inputs and provenance
 | Input or output | Source | Provenance |
@@ -136,9 +144,9 @@ sequenceDiagram
 | <e.g. PR intent> | <existing feature or module> | `[reused: L03 intent]` |
 
 ## Untrusted inputs
-- <input> — <origin: PR text, diff, cloned repo file, design source, MCP output, model output> — <how the
-  feature treats it: data inside wrapUntrusted, never overrides review policy, never rendered as HTML,
-  size-capped> — AC-n
+- **U-1** <input> — <origin: PR text, diff, cloned repo file, design source, MCP output, model output> —
+  <how the feature treats it: data inside wrapUntrusted, never overrides review policy, never rendered as
+  HTML, size-capped> — AC-n
 
 ## Open questions
 - [NEEDS CLARIFICATION] Q1 <question> — options: <A / B>, proposal: <A> — blocks: AC-n | none
@@ -151,6 +159,9 @@ sequenceDiagram
 |----|------------|------|------------|--------------|
 | AC-1 | US-1 | G1 | EC-1 | unit |
 | NFR-1 | — | G1 | — | integration |
-Plans and tests cite `AC-n` / `NFR-n`; the plan header names this Spec ID. The plan's §13 maps every AC and
-NFR to tasks and tests, and the main session fills its Commit column after the commit.
+| C-1 | US-1 | G1 | — | integration (contract, field by field) |
+| U-1 | US-1 | G1 | — | via AC-n |
+Plans and tests cite `AC-n` / `NFR-n` / `C-n` / `U-n`; the plan header names this Spec ID. The plan's §13
+maps every AC, NFR, C and U to tasks and tests, and the main session fills its Commit column after the
+commit.
 ````

@@ -15,6 +15,7 @@
 |---------|-------|--------|
 | **client** | `client/**` except `*.md` | `frontend-architecture`, `react-best-practices`, `react-testing-library`; plus `next-best-practices` for `client/src/app/**` |
 | **backend** | `server/**`, `reviewer-core/**` except `*.md` | `onion-architecture` (with its depcruise gate), `fastify-best-practices`, `drizzle-orm-patterns` |
+| **mcp** | `mcp-server/**` except `*.md` | `zod`; layering by `mcp-server/AGENTS.md` (no depcruise gate); deterministic: `pnpm -C mcp-server typecheck` · `test` |
 | **e2e** | `e2e/**` except `*.md` | general check only; deterministic: `npm run typecheck` |
 | **rest** | `*.md` anywhere, `.claude/**`, root files | general check only |
 
@@ -28,14 +29,15 @@ On a large surface, apply each skill where it bites. `fastify-best-practices` co
 
 ## 3. Deterministic checks per package
 
-A package is checked when one of its non-`.md` files changed. A `reviewer-core` change also triggers the server typecheck (root `AGENTS.md`).
+A package is checked when one of its non-`.md` files changed. A `reviewer-core` change also triggers the server typecheck (root `AGENTS.md`). Commands run from the repo root, never `cd <pkg>`: on Windows `cd server` in Git Bash breaks fnm.
 
 | Package | Commands (from repo root) |
 |---------|---------------------------|
-| reviewer-core | `cd reviewer-core && npm run typecheck` · `npm test` |
-| server | `cd server && pnpm typecheck` · `pnpm exec vitest run --exclude '**/*.it.test.ts'` (unit only, no Docker) |
-| client | `cd client && pnpm typecheck` · `pnpm test` |
-| e2e | `cd e2e && npm run typecheck` |
+| reviewer-core | `npm --prefix reviewer-core run typecheck` · `npm --prefix reviewer-core test` |
+| server | `pnpm -C server typecheck` · `pnpm -C server exec vitest run --exclude '**/*.it.test.ts'` (unit only, no Docker) |
+| client | `pnpm -C client typecheck` · `pnpm -C client test` |
+| mcp-server | `pnpm -C mcp-server typecheck` · `pnpm -C mcp-server test` |
+| e2e | `npm --prefix e2e run typecheck` |
 | backend changed | `node .claude/skills/pr-self-review/scripts/depcruise-changed.mjs [base-ref]` |
 
 ## 4. Tags and hard flags

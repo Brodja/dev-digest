@@ -1,0 +1,459 @@
+// Plan and spec parsing for /run-plan. Pure functions — no I/O, Node builtins only (Node 20+).
+// The CLIs (preflight.mjs, slice.mjs, checks.mjs) read the files and pass the text in.
+// Plan format: .claude/agents/implementation-planner.md (Step 5). Spec format: specs/TEMPLATE.md.
+import path from 'node:path';
+
+const splitLines = (text) => String(text ?? '').replace(/\r/g, '').split('\n');
+
+/** Every requirement ID a text cites, in order of first appearance: AC-n, NFR-n, EC-n, C-n, U-n. */
+export function idsIn(text) {
+  const out = [];
+  for (const m of String(text ?? '').matchAll(/\b(AC|NFR|EC|C|U)-\d+\b/g)) if (!out.includes(m[0])) out.push(m[0]);
+  return out;
+}
+
+const KIND_ORDER = ['AC', 'NFR', 'EC', 'C', 'U'];
+const idKey = (id) => {
+  const [kind, n] = id.split('-');
+  return [KIND_ORDER.indexOf(kind), Number(n)];
+};
+const byId = (a, b) => {
+  const [ka, na] = idKey(a);
+  const [kb, nb] = idKey(b);
+  return ka - kb || na - nb;
+};
+
+/** Repo-relative path with `/` separators and no leading `./`. */
+export const normPath = (p) => String(p).trim().replace(/\\/g, '/').replace(/^\.\//, '');
+
+const backticks = (s) => [...String(s ?? '').matchAll(/`([^`]+)`/g)].map((m) => normPath(m[1]));
+
+/** `## N. Title` sections → Map(N → { title, lines }). An unnumbered `## ` heading ends a section. */
+export function sectionsOf(text) {
+  const out = new Map();
+  let cur = null;
+  for (const l of splitLines(text)) {
+    const m = l.match(/^## (\d+)\.\s*(.*)$/);
+    if (m) {
+      cur = { num: Number(m[1]), title: m[2].trim(), lines: [] };
+      out.set(cur.num, cur);
+      continue;
+    }
+    if (/^## /.test(l)) { cur = null; continue; }
+    if (cur) cur.lines.push(l);
+  }
+  return out;
+}
+
+/**
+ * Text of a bold field `**Name:**` in a task block: the rest of its line up to the next `**X:**` on the
+ * same line, plus the indented continuation lines under it. null when the field is absent.
+ */
+export function fieldText(blockLines, name) {
+  const tag = `**${name}:**`;
+  const i = blockLines.findIndex((l) => l.includes(tag));
+  if (i === -1) return null;
+  let first = blockLines[i].slice(blockLines[i].indexOf(tag) + tag.length);
+  const next = first.search(/\*\*[A-Za-z][A-Za-z ]*:\*\*/);
+  if (next !== -1) first = first.slice(0, next).replace(/[·\s]+$/, '');
+  const rest = [];
+  for (let j = i + 1; j < blockLines.length && /^\s+\S/.test(blockLines[j]); j++) rest.push(blockLines[j]);
+  return [first.trim(), ...rest].join('\n').trim();
+}
+
+function finishTask(t) {
+  const body = t.lines;
+  while (body.length && !body[body.length - 1].trim()) body.pop();
+  delete t.lines;
+  t.text = body.join('\n');
+  t.ids = idsIn(fieldText(body, 'AC') ?? '');
+  t.owns = backticks(fieldText(body, 'Owns'));
+  t.dependsOn = (fieldText(body, 'Depends on') ?? '').match(/T\d+/g) ?? [];
+  t.insights = fieldText(body, 'INSIGHTS');
+  t.verify = backticks(fieldText(body, 'Verify'));
+  t.hasAcceptance = fieldText(body, 'Acceptance') !== null;
+  t.dbGenerate = /db:generate/.test(t.text);
+  return t;
+}
+
+/** §8 tasks: `#### Tn — title` blocks, grouped by the `### Implementer X — …` heading above them. */
+export function parseTasks(sectionLines) {
+  const tasks = [];
+  let group = null;
+  let cur = null;
+  const close = () => {
+    if (cur) tasks.push(finishTask(cur));
+    cur = null;
+  };
+  for (const l of sectionLines) {
+    const g = l.match(/^###\s+(.*)$/);
+    if (g) {
+      close();
+      group = g[1].match(/^Implementer\s+([A-Z])\b/)?.[1] ?? null;
+      continue;
+    }
+    const t = l.match(/^####\s+(T\d+)\b\s*[—–-]*\s*(.*)$/);
+    if (t) {
+      close();
+      cur = { id: t[1], title: t[2].trim(), group, lines: [l] };
+      continue;
+    }
+    if (/^####\s/.test(l)) { close(); continue; }
+    if (cur) cur.lines.push(l);
+  }
+  close();
+  return tasks;
+}
+
+/** §10 test-writer items: every `**Hn**` with the text up to the next `**Hm**` on the same line. */
+export function parseHandoff(sectionLines) {
+  const items = [];
+  for (const l of sectionLines) {
+    const ms = [...l.matchAll(/\*\*(H\d+)\*\*/g)];
+    ms.forEach((m, k) => {
+      const end = k + 1 < ms.length ? ms[k + 1].index : l.length;
+      const text = l.slice(m.index, end).replace(/[;,·\s]+$/, '').trim();
+      items.push({ id: m[1], text, ids: idsIn(text) });
+    });
+  }
+  return items;
+}
+
+/** Parse a Development Plan (format of implementation-planner Step 5). */
+export function parsePlan(text, planPath = '') {
+  const lines = splitLines(text);
+  const head = lines.slice(0, 8).join('\n');
+  const heading = lines.find((l) => l.startsWith('# '))?.slice(2).trim() ?? '';
+  const nnn = path.posix.basename(normPath(planPath)).match(/^(\d{3})-/)?.[1] ?? heading.match(/Plan (\d{3})/)?.[1] ?? null;
+  const title = heading.replace(/^Plan \d{3}\s*[—–-]+\s*/, '');
+  const specLine = lines.find((l) => /^Spec:/.test(l)) ?? '';
+  const sections = sectionsOf(text);
+  const sec = (n) => sections.get(n)?.lines ?? [];
+  const s9 = sec(9).join('\n');
+  return {
+    nnn,
+    title,
+    status: head.match(/^Status:\s*([A-Za-z-]+)/m)?.[1] ?? null,
+    mode: head.match(/Mode:\s*(multi-agent|single-agent)/)?.[1] ?? null,
+    specId: specLine.match(/SPEC-[A-Za-z0-9-]+/)?.[0] ?? null,
+    specLink: {
+      text: specLine.match(/Path:\s*\[([^\]]+)\]/)?.[1] ?? specLine.match(/Path:\s*`([^`]+)`/)?.[1] ?? null,
+      href: specLine.match(/Path:\s*\[[^\]]*\]\(([^)\s]+)\)/)?.[1] ?? null,
+    },
+    specStatusAtPlanning: specLine.match(/Spec status at planning:\s*([A-Za-z-]+)/)?.[1] ?? null,
+    sections,
+    tasks: parseTasks(sec(8)),
+    handoff: parseHandoff(sec(10)),
+    contracts: sec(6).join('\n').trim(),
+    s9: { text: s9.trim(), it: runsIntegration(s9), manual: sec(9).filter((l) => /manual/i.test(l)).length },
+  };
+}
+
+/** Does §9 run the Postgres integration tests (`vitest run .it.test`, or the whole `pnpm -C server test`)? */
+export function runsIntegration(s9) {
+  return backticks(s9).some(
+    (cmd) => (/\.it\.test/.test(cmd) && !/--exclude[= ]+['"]?\S*\.it\.test/.test(cmd)) || /^pnpm -C server test\b/.test(cmd),
+  );
+}
+
+/**
+ * Where the spec of a plan may live, best guess first: the header link's href resolved against the
+ * plan's folder, then the link text read as a repo-relative path. The CLI takes the first that exists.
+ */
+export function specCandidates(planRel, specLink) {
+  const out = [];
+  const { href, text } = specLink ?? {};
+  if (href && !/^[a-z]+:/i.test(href)) out.push(path.posix.normalize(path.posix.join(path.posix.dirname(normPath(planRel)), normPath(href))));
+  if (text) out.push(path.posix.normalize(normPath(text)));
+  return [...new Set(out)].filter((p) => p && !p.startsWith('..'));
+}
+
+/** Parse a spec (format of specs/TEMPLATE.md): status, ID, open markers and every ID'd item. */
+export function parseSpec(text) {
+  const clean = String(text ?? '').replace(/\r/g, '');
+  const lines = clean.split('\n');
+  const items = new Map();
+  for (let i = 0; i < lines.length; i++) {
+    const b = lines[i].match(/^- \*\*((AC|NFR|EC|U)-\d+)\*\*/);
+    if (b) {
+      const block = [lines[i]];
+      for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) block.push(lines[j]);
+      items.set(b[1], { id: b[1], kind: b[2], text: block.join('\n') });
+      continue;
+    }
+    const c = lines[i].match(/^\|\s*(C-\d+)\s*\|/);
+    if (c) {
+      let it = items.get(c[1]);
+      if (!it) {
+        let s = i;
+        while (s > 0 && lines[s - 1].trimStart().startsWith('|')) s--;
+        const header = lines.slice(s, Math.min(s + 2, i)).filter((r) => !/^\|\s*C-\d+\s*\|/.test(r));
+        it = { id: c[1], kind: 'C', header, rows: [] };
+        items.set(c[1], it);
+      }
+      it.rows.push(lines[i]);
+    }
+  }
+  for (const it of items.values()) {
+    if (it.kind === 'C') it.text = [...it.header, ...it.rows].join('\n');
+    it.links = it.kind === 'EC' ? idsIn(it.text.split('→').slice(1).join('→')).filter((id) => /^(AC|NFR)-/.test(id)) : [];
+  }
+  return {
+    status: clean.match(/^Status:\s*([A-Za-z-]+)/m)?.[1] ?? null,
+    specId: clean.match(/^Spec ID:\s*(SPEC-[A-Za-z0-9-]+)/m)?.[1] ?? null,
+    clarifications: lines.flatMap((l, i) => (l.includes('[NEEDS CLARIFICATION') ? [{ line: i + 1, text: l.trim() }] : [])),
+    items,
+  };
+}
+
+/** Verbatim spec text for the IDs, plus every edge case that maps to one of the ACs or NFRs. */
+export function specText(spec, ids) {
+  const want = [...new Set(ids)].filter((id) => !/^H\d+$/.test(id));
+  for (const it of spec.items.values()) {
+    if (it.kind === 'EC' && it.links.some((l) => want.includes(l)) && !want.includes(it.id)) want.push(it.id);
+  }
+  want.sort(byId);
+  const found = want.filter((id) => spec.items.has(id));
+  const missing = want.filter((id) => !spec.items.has(id));
+  const out = found.map((id) => spec.items.get(id).text);
+  if (missing.length) out.push(`(not in the spec: ${missing.join(', ')})`);
+  return out.join('\n') || '(no spec items cited)';
+}
+
+const headerLines = (plan, meta, spec) => [
+  `Plan: ${meta.planPath} · Status: ${plan.status ?? 'missing'} · Mode: ${plan.mode ?? 'missing'}`,
+  `Spec: ${plan.specId ?? 'none'} · ${meta.specPath ?? 'not found'} · Status: ${spec?.status ?? 'missing'}`,
+];
+
+/** Implementer slice: the plan header, the tasks verbatim, the spec text they cite, plan §6. */
+export function sliceTasks(plan, spec, taskIds, meta = {}) {
+  const tasks = taskIds.map((id) => plan.tasks.find((t) => t.id === id) ?? null);
+  const unknown = taskIds.filter((_, i) => !tasks[i]);
+  if (unknown.length) throw new Error(`no such task in §8: ${unknown.join(', ')}`);
+  const ids = tasks.flatMap((t) => t.ids);
+  return [
+    `# Slice — Plan ${plan.nnn ?? '?'} · ${taskIds.join(', ')}`,
+    ...headerLines(plan, meta, spec),
+    '',
+    '## Tasks (plan §8, verbatim)',
+    ...tasks.map((t) => t.text),
+    '',
+    '## Spec text for the IDs these tasks cite (verbatim)',
+    specText(spec, ids),
+    '',
+    '## Plan §6 — Contracts & data (verbatim)',
+    plan.contracts || 'none',
+  ].join('\n');
+}
+
+/** test-writer slice: the §10 items, the spec text they cite plus every C-n, and where the code is. */
+export function sliceHandoff(plan, spec, meta = {}) {
+  const contracts = [...spec.items.values()].filter((i) => i.kind === 'C').map((i) => i.id);
+  const ids = [...plan.handoff.flatMap((h) => h.ids), ...contracts];
+  return [
+    `# Handoff slice — Plan ${plan.nnn ?? '?'} (test-writer)`,
+    ...headerLines(plan, meta, spec),
+    '',
+    '## Test-writer items (plan §10, verbatim)',
+    ...(plan.handoff.length ? plan.handoff.map((h) => `- ${h.text}`) : ['none']),
+    '',
+    '## Spec text for the cited IDs and every contract (verbatim)',
+    specText(spec, ids),
+    '',
+    '## Code under test (Owns per task)',
+    ...plan.tasks.map((t) => `- ${t.id}: ${t.owns.map((o) => `\`${o}\``).join(', ') || '—'}`),
+  ].join('\n');
+}
+
+export function sliceIds(spec, ids) {
+  return specText(spec, ids);
+}
+
+// ------------------------------------------------------------------------------------ owned paths
+
+const escapeRe = (s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+
+function globToRegExp(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') {
+      if (glob[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
+    } else if (c === '*') re += '[^/]*';
+    else re += escapeRe(c);
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/** Does an Owns entry cover the path? A file, a folder (with or without a trailing `/`) or a glob. */
+export function ownsMatch(p, entry) {
+  const f = normPath(p);
+  const e = normPath(entry);
+  if (!e) return false;
+  if (e.includes('*')) return globToRegExp(e).test(f);
+  if (e.endsWith('/')) return f.startsWith(e);
+  return f === e || f.startsWith(`${e}/`);
+}
+
+const MIGRATIONS = 'server/src/db/migrations/';
+
+/** Changed paths a set of tasks owns; a task that runs `db:generate` also owns the new migrations. */
+export function ownedBy(changed, tasks) {
+  return changed.filter((p) => tasks.some((t) => t.owns.some((e) => ownsMatch(p, e)) || (t.dbGenerate && normPath(p).startsWith(MIGRATIONS))));
+}
+
+// The test-writer paths of .claude/hooks/agent-guard.mjs (TEST_PATHS) — keep in sync.
+export const TEST_PATHS = [
+  /^server\/test\/.+/,
+  /^reviewer-core\/test\/.+/,
+  /^client\/src\/test\/.+/,
+  /^client\/src\/(.+\/)?[^/]+\.test\.tsx?$/,
+  /^mcp-server\/test\/.+/,
+];
+
+/** Changed paths that no task explains: not owned, not generated by a named command, not a test path. */
+export function untraced(changed, tasks, { exclude = [], allowTests = false } = {}) {
+  const skip = new Set(exclude.map(normPath));
+  return changed
+    .map(normPath)
+    .filter((p) => !skip.has(p) && !p.startsWith('.run-plan/'))
+    .filter((p) => ownedBy([p], tasks).length === 0)
+    .filter((p) => !(allowTests && TEST_PATHS.some((re) => re.test(p))));
+}
+
+const literalPrefix = (e) => normPath(e).split('*')[0];
+
+/**
+ * Can the Implementer groups run in parallel? Their Owns must not overlap (literal prefixes compared
+ * both ways — conservative: a false overlap only costs parallelism) and no task may depend on a task of
+ * another group.
+ */
+export function groupsDisjoint(tasks) {
+  const conflicts = [];
+  const groupOf = new Map(tasks.map((t) => [t.id, t.group]));
+  const groups = [...new Set(tasks.map((t) => t.group))];
+  for (let i = 0; i < groups.length; i++) {
+    for (let j = i + 1; j < groups.length; j++) {
+      const a = tasks.filter((t) => t.group === groups[i]);
+      const b = tasks.filter((t) => t.group === groups[j]);
+      for (const ta of a) for (const tb of b) for (const ea of ta.owns) for (const eb of tb.owns) {
+        const pa = literalPrefix(ea);
+        const pb = literalPrefix(eb);
+        if (pa.startsWith(pb) || pb.startsWith(pa)) conflicts.push(`Owns overlap: ${ta.id} \`${ea}\` (${groups[i]}) ↔ ${tb.id} \`${eb}\` (${groups[j]})`);
+      }
+    }
+  }
+  for (const t of tasks) {
+    for (const d of t.dependsOn) {
+      if (groupOf.has(d) && groupOf.get(d) !== t.group) conflicts.push(`${t.id} (${t.group}) depends on ${d} (${groupOf.get(d)})`);
+    }
+  }
+  return { ok: conflicts.length === 0, conflicts };
+}
+
+const PACKAGES = ['reviewer-core', 'server', 'client', 'mcp-server', 'e2e'];
+
+/** Packages whose checks the paths trigger, in check order; reviewer-core also triggers server. */
+export function packagesOf(paths) {
+  const set = new Set();
+  for (const p of paths) {
+    const top = normPath(p).split('/')[0];
+    if (PACKAGES.includes(top)) set.add(top);
+  }
+  if (set.has('reviewer-core')) set.add('server');
+  return PACKAGES.filter((p) => set.has(p));
+}
+
+// ------------------------------------------------------------------------------------ preflight
+
+/**
+ * Step 0 of /run-plan. result: OK | BLOCKED | DECISION (dirty working tree, the user decides).
+ * `dirty` excludes the plan and its spec, which the user may have just approved.
+ */
+export function preflightReport({ plan, spec, specPath = null, dirty = [], modeFlag = null, acceptDirty = false }) {
+  const blockers = [];
+  const warnings = [];
+  if (plan.status !== 'approved') blockers.push(`plan Status is '${plan.status ?? 'missing'}' — the user approves the plan first`);
+  if (!plan.specId) {
+    blockers.push('the plan header names no spec (plans before 006) — /run-plan needs a spec with AC IDs');
+  } else if (!spec) {
+    blockers.push(`spec not found at the plan header's Path (${specPath ?? 'no Path'})`);
+  } else {
+    if (spec.status !== 'approved') blockers.push(`spec Status is '${spec.status ?? 'missing'}' — the decision goes back to the user`);
+    if (spec.clarifications.length) {
+      blockers.push(`spec has ${spec.clarifications.length} open [NEEDS CLARIFICATION] (line ${spec.clarifications.map((c) => c.line).join(', ')})`);
+    }
+    if (spec.specId && spec.specId !== plan.specId) blockers.push(`spec ID ${spec.specId} does not match the plan header's ${plan.specId}`);
+  }
+  if (!plan.tasks.length) blockers.push('no tasks (#### Tn) in §8');
+  for (const t of plan.tasks) {
+    if (!t.owns.length) blockers.push(`${t.id} has no Owns paths`);
+    if (!t.hasAcceptance) warnings.push(`${t.id} has no Acceptance`);
+    if (!t.verify.length) warnings.push(`${t.id} has no Verify command`);
+    if (!t.ids.length) warnings.push(`${t.id} cites no AC, NFR, C or U`);
+    if (spec) for (const id of t.ids) if (!spec.items.has(id)) warnings.push(`${t.id} cites ${id}, which the spec does not have`);
+  }
+
+  const letters = [...new Set(plan.tasks.map((t) => t.group).filter(Boolean))];
+  const ungrouped = plan.tasks.filter((t) => !t.group).map((t) => t.id);
+  let reason = '';
+  if (modeFlag === 'single') reason = 'mode=single';
+  else if (plan.mode !== 'multi-agent') reason = `plan Mode is ${plan.mode ?? 'missing'}`;
+  else if (letters.length < 2) reason = 'fewer than two Implementer groups in §8';
+  else if (ungrouped.length) reason = `tasks outside an Implementer group: ${ungrouped.join(', ')}`;
+  else {
+    const d = groupsDisjoint(plan.tasks);
+    if (!d.ok) reason = d.conflicts.join('; ');
+  }
+  const parallel = reason === '';
+  const run = parallel
+    ? Object.fromEntries(letters.map((g) => [g, plan.tasks.filter((t) => t.group === g).map((t) => t.id)]))
+    : { single: plan.tasks.map((t) => t.id) };
+
+  const cited = new Set(plan.tasks.flatMap((t) => t.ids));
+  const specIds = spec ? [...spec.items.values()].filter((i) => i.kind !== 'EC').map((i) => i.id).sort(byId) : [];
+  const result = blockers.length ? 'BLOCKED' : dirty.length && !acceptDirty ? 'DECISION' : 'OK';
+  return {
+    result,
+    blockers,
+    warnings,
+    parallel,
+    reason,
+    run,
+    specIds,
+    notCited: specIds.filter((id) => !cited.has(id)),
+    packages: packagesOf(plan.tasks.flatMap((t) => t.owns)),
+    it: plan.s9.it,
+    manual: plan.s9.manual,
+    dirty,
+  };
+}
+
+/** Console lines for a preflight report (at most ~15). */
+export function formatPreflight(r, { plan, spec, planPath, specPath, stateNote = '' }) {
+  const count = (k) => r.specIds.filter((id) => id.startsWith(`${k}-`)).length;
+  const ec = spec ? [...spec.items.values()].filter((i) => i.kind === 'EC').length : 0;
+  const runLine = r.parallel
+    ? `parallel: ${Object.entries(r.run).map(([g, ids]) => `${g} [${ids.join(', ')}]`).join(' ∥ ')}`
+    : `sequential: ${r.run.single.join(' → ')}${r.reason ? ` (${r.reason})` : ''}`;
+  const out = [
+    `run-plan preflight · Plan ${plan.nnn ?? '?'} — ${plan.title}`,
+    `plan    ${planPath} · Status ${plan.status ?? 'missing'} · Mode ${plan.mode ?? 'missing'}`,
+    `spec    ${specPath ?? 'not found'} · ${plan.specId ?? 'no Spec ID'} · Status ${spec?.status ?? '—'} · [NEEDS CLARIFICATION] ${spec?.clarifications.length ?? '—'}`,
+    `ids     AC ${count('AC')} · NFR ${count('NFR')} · C ${count('C')} · U ${count('U')} · EC ${ec} — not cited by any task: ${r.notCited.join(', ') || 'none'}`,
+    `tasks   ${plan.tasks.map((t) => `${t.id}${t.group ? ` (${t.group})` : ''}`).join(' · ') || 'none'} · packages ${r.packages.join(', ') || 'none'}`,
+    `run     ${runLine}`,
+    `§9      integration tests: ${r.it ? 'yes' : 'no'} · manual checks: ${r.manual}`,
+    `tree    ${r.dirty.length ? `dirty (${r.dirty.length}): ${r.dirty.slice(0, 6).join(', ')}${r.dirty.length > 6 ? ', …' : ''}` : 'clean'} (plan and spec not counted)`,
+  ];
+  for (const w of r.warnings.slice(0, 4)) out.push(`warn    ${w}`);
+  if (r.warnings.length > 4) out.push(`warn    … +${r.warnings.length - 4} more`);
+  for (const b of r.blockers) out.push(`block   ${b}`);
+  const verdict = {
+    OK: `OK${stateNote ? ` — ${stateNote}` : ''}`,
+    BLOCKED: 'BLOCKED — nothing runs; the reasons above go to the user',
+    DECISION: 'NEEDS DECISION — the working tree has other changes; ask the user, then re-run with --accept-dirty or stop',
+  }[r.result];
+  out.push(`result  ${verdict}`);
+  return out;
+}

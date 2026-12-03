@@ -26,3 +26,6 @@ test-results/
 
 # pr-self-review report (local, per run)
 .pr-self-review.md
+
+# /run-plan state: baseline, logs, snapshots, summary (local, per run)
+.run-plan/

@@ -15,7 +15,12 @@ Same values as the findings contract (`server/src/vendor/shared/contracts/findin
 A failure is **NEW** (a CRITICAL) when the branch caused it. It is **OLD** (listed in the report's "pre-existing" section, never in the verdict) when it would fail on main too.
 
 - **Typecheck error** — NEW if it is in a changed file, or in a file that imports something the branch changed. If it is elsewhere and clearly unrelated, check it on the base before calling it OLD.
-- **Failing unit test** — NEW if the test file changed, or it imports (directly) a changed file, or the failure names changed code. Otherwise OLD. Known OLD on Windows: 8 server unit tests (`contained-read`, `git-adapter-safety`, `indexer-pipeline`) fail on POSIX assumptions (`server/INSIGHTS.md`, 2026-11-21 · measured).
+- **Failing unit test** — NEW if the test file changed, or it imports (directly) a changed file, or the failure names changed code. Otherwise OLD.
+- **Known OLD on Windows — the one list; agents and skills link here.** Server unit tests that fail on POSIX assumptions in the tests, not product bugs; they are not fixed on purpose:
+  - `indexer-pipeline` — 6 (`writeFileAt` splits `path.join` output on `/`, so mkdir is skipped);
+  - `git-adapter-safety` — 2 (hard-coded `/tmp/dd-clones/...`, CRLF from `core.autocrlf`);
+  - 8 in all, measured 2026-11-27 (`server/INSIGHTS.md:31`).
+  - Also `contained-read` (one file, its setup) where the user may not create symlinks — EPERM without Developer Mode; seen again 2026-12-03 (9 failures in all). It depends on the machine, so `/run-plan` classifies by its own baseline, not by this list.
 - **depcruise** — `depcruise-changed.mjs` classifies by itself: `CRITICAL` (error rule, import line is new), `WARNING` (warn rule, import line is new), `OLD` (violation in a touched file, import not new). Violations in untouched files are only counted. There is no fixed baseline number.
 
 ## 3. Closed CRITICAL catalog

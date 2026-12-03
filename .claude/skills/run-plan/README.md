@@ -1,0 +1,89 @@
+# run-plan — files, state, decisions, limits
+
+`/run-plan <plan>` runs an approved Development Plan end to end from the main session: preflight →
+baseline → implementer(s) → test-writer → architecture-reviewer ∥ plan-verifier → findings checkpoint →
+at most two fix rounds → summary. Manual only (`disable-model-invocation`): it starts several paid
+subagents. The procedure is [SKILL.md](SKILL.md); the agents are in
+[`.claude/agents/`](../../agents/README.md).
+
+## Files
+
+| File | Role |
+|------|------|
+| `SKILL.md` | the procedure, arguments, brief templates |
+| `scripts/plan.mjs` | pure: parse plan and spec, slices, Owns matching, group disjointness, preflight report |
+| `scripts/results.mjs` | pure: vitest JSON and tsc output → failures keyed without line numbers, NEW/OLD, compact lines, snapshot diff |
+| `scripts/io.mjs` | repo root, git, loading a plan with its spec, state files |
+| `scripts/preflight.mjs` | step 0 — statuses, run groups, dirty tree; writes `state.json` |
+| `scripts/slice.mjs` | the brief of one agent: `--tasks`, `--handoff`, `--ids` |
+| `scripts/checks.mjs` | `baseline`, `related`, `full`, `changed`, `owns`, `snapshot`, `delta` |
+| `scripts/*.test.mjs`, `scripts/fixtures/` | deterministic tests (a plan in the 006 format, a spec with C-n and U-n) |
+
+Scripts reused from other skills: `pr-self-review/scripts/scope.mjs` and `depcruise-changed.mjs` (called
+with `HEAD`: the uncommitted change set of the run), `engineering-insights/scripts/append-insight.sh`.
+
+## State — `.run-plan/<NNN>/` (git-ignored)
+
+| Path | Written by | Holds |
+|------|------------|-------|
+| `state.json` | preflight | plan and spec paths, start SHA, `run` groups, packages, `it`, files dirty at start |
+| `baseline.json` | `checks.mjs baseline` | per package and check: exit, summary, failure keys (OLD from then on) |
+| `logs/` | `checks.mjs` | full typecheck and vitest output and vitest JSON of every run |
+| `snapshots/<n>.json` | `checks.mjs snapshot` | content hash per changed file, before a fix round |
+| `summary.md` | the orchestrator | the final matrix and next steps |
+
+`--run <id>` instead of `--plan` uses `.run-plan/<id>/` (for a hand-run smoke check).
+
+## Why it looks like this (audit 2026-12-03)
+
+- **Test output was the token sink.** The implementer ran the full suites as a baseline, per task (up to 3
+  attempts) and at the end; test-writer and the main session ran them again. Raw vitest output, with the
+  stack traces of the known Windows failures, stayed in each agent's context and was re-read every turn.
+  Now: one baseline, `vitest related` per task, one fresh §9 after test-writer, compact lines with NEW/OLD
+  classified by the script, full output in `logs/`.
+- **Requirements got lost between files.** The implementer saw 12-word AC summaries; test-writer never saw
+  the spec. Now the slices carry the spec text (EARS, Verify, edge cases, C-n, U-n) of the IDs a task or
+  an H item cites.
+- **Plan-verifier runs after test-writer, in parallel with architecture-reviewer** — both are read-only
+  and need the tests and the fresh §9. Earlier, half its matrix would be PARTIAL "not fresh" and it would
+  run twice; the deterministic gate after the implementers (`related`, depcruise, `owns`) catches the
+  early problems instead.
+- **Reviewers on sonnet**, `review=opus` for contract or prompt-assembly changes: plan-verifier is
+  mechanical; architecture-reviewer has the depcruise gate and a closed CRITICAL catalog with
+  self-refutation behind it.
+
+## Known limits
+
+- The orchestrator runs on the main session's model — the user's choice; the skill sets none.
+- No security review in this pipeline (`security-reviewer` does not exist): run `/pr-self-review` before
+  the PR.
+- `vitest related` follows static imports only; a test that reaches the code through a dynamic import is
+  run only by `full`.
+- Typecheck always covers the whole package (tsc cannot narrow it).
+- A dry run of `/run-plan` with real agents has not been done yet — first on plan 006 (Project Context).
+
+## Tests
+
+```sh
+node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-plan/scripts/results.test.mjs
+```
+
+## Verification log
+
+- 2026-12-03, Windows 11, Node 20, Git Bash, from the repo root:
+  - `checks.mjs baseline --run smoke --packages server` — server typecheck 0 errors; unit suite 40 files,
+    419 passed, 9 failed, 5 skipped, in 21.6 s with the typecheck.
+  - `checks.mjs full` right after: `0 NEW · 9 OLD`.
+  - `checks.mjs related --files server/src/modules/repo-intel/pipeline/full.ts` ran 8 test files (46 passed,
+    6 OLD — the indexer-pipeline ones).
+  - The ninth failure is `contained-read`: its setup cannot create a symlink without Developer Mode (EPERM)
+    — see `severity.md` §2.
+  - `preflight` on `docs/plans/005-blast-radius.md` → BLOCKED (no spec); on the fixture plan → parallel
+    `A [T1, T2] ∥ B [T3]`, NEEDS DECISION because the tree was dirty.
+  - `snapshot` → `delta` caught a one-byte change and its revert.
+
+## Changelog
+
+- **1.0.0** (2026-12-03) — First version, from the SDD workflow audit: preflight, slices, compact NEW/OLD
+  checks, test-writer on the spec's ACs, reviewer ∥ verifier, checkpoint, bounded fix rounds with delta
+  re-checks, AC/NFR/C/U matrix.

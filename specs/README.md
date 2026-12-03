@@ -22,9 +22,10 @@ template are edited by people only — the guard hook blocks spec-creator from t
 - File: `YYYY-MM-DD-<feature-slug>.md` — the date the spec was created, a kebab-case slug. The name never
   changes when the spec is revised.
 - `Spec ID: SPEC-YYYY-MM-DD-<feature-slug>` — the file name without `.md`, unique without a counter.
-- Acceptance criteria are `AC-1`, `AC-2`, … and non-functional requirements `NFR-1`, … inside a spec. A
-  plan names the Spec ID in its header, so the plan, its tests and the plan-verifier matrix cite the
-  short form `AC-n` / `NFR-n`. The full form `SPEC-YYYY-MM-DD-<feature-slug>/AC-3` is only for one spec
+- Acceptance criteria are `AC-1`, `AC-2`, …, non-functional requirements `NFR-1`, …, API/SSE/MCP
+  contracts `C-1`, … and untrusted inputs `U-1`, … inside a spec. A plan names the Spec ID in its header,
+  so the plan, its tests and the plan-verifier matrix cite the short form `AC-n` / `NFR-n` / `C-n` /
+  `U-n`. The full form `SPEC-YYYY-MM-DD-<feature-slug>/AC-3` is only for one spec
   citing another. IDs are never renumbered or reused; a removed AC stays struck out (`~~AC-4~~`) and
   plans skip it.
 - Legacy specs `NNN-<feature>.md` (001–004 in the package folders) stay as they are, name and format. The
