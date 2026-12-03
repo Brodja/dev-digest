@@ -153,30 +153,30 @@ flowchart LR
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-1 | T2 | H1 (int) | — |
-| AC-2 | T2 | H2, H26 (unit) | — |
-| AC-3 | T1, T2 | H3 (int) | — |
-| AC-4 | T1, T2 | H4 (int) | — |
-| AC-5 | T1 | H5 (unit) | — |
-| AC-6 | T2, T4 | H6 (unit) | — |
-| AC-7 | T1, T2 | H7 (int) | — |
-| AC-8 | T2, T4 | H8 (int, unit) | — |
-| AC-9 | T4 | H9 (unit) | — |
-| AC-10 | T4 | H10 (unit) | — |
-| AC-11 | T2, T4 | H11 (unit) | — |
-| AC-12 | T2, T3, T4 | H12 (int, unit) | — |
-| AC-13 | T4, T5 | H13 (e2e, unit) | — |
-| AC-14 | T4 | H14 (unit) | — |
-| AC-15 | T4 | H15 (unit) | — |
-| AC-16 | T4 | H16 (unit) | — |
-| AC-17 | T2, T3, T4 | H17 (int, unit) | — |
-| AC-18 | T5 | H18 (e2e, unit) | — |
-| NFR-5 | T2 | H19 (int) | — |
-| NFR-7 | T3, T4, T5 | H20 (unit) | — |
-| NFR-8 | T1, T2 | H21 (check) | — |
-| C-1 | T1, T2, T3 | H22 (int) | — |
-| C-2 | T1, T2, T3 | H23 (int) | — |
-| C-3 | T1, T3 | H24 (unit) | — |
-| C-4 | T1, T2, T3 | H25 (int) | — |
-| U-3 | T4 | H10 (via AC-10) | — |
-| U-4 | T1, T2 | H4 (via AC-4) | — |
+| AC-1 | T2 | H1 (int) | 8baccaf |
+| AC-2 | T2 | H2, H26 (unit) | 8baccaf |
+| AC-3 | T1, T2 | H3 (int) | 8baccaf |
+| AC-4 | T1, T2 | H4 (int) | 8baccaf |
+| AC-5 | T1 | H5 (unit) | 8baccaf |
+| AC-6 | T2, T4 | H6 (unit) | 8baccaf |
+| AC-7 | T1, T2 | H7 (int) | 8baccaf |
+| AC-8 | T2, T4 | H8 (int, unit) | 8baccaf |
+| AC-9 | T4 | H9 (unit) | 8baccaf |
+| AC-10 | T4 | H10 (unit) | 8baccaf |
+| AC-11 | T2, T4 | H11 (unit) | 8baccaf |
+| AC-12 | T2, T3, T4 | H12 (int, unit) | 8baccaf |
+| AC-13 | T4, T5 | H13 (e2e, unit) | 8baccaf |
+| AC-14 | T4 | H14 (unit) | 8baccaf |
+| AC-15 | T4 | H15 (unit) | 8baccaf |
+| AC-16 | T4 | H16 (unit) | 8baccaf |
+| AC-17 | T2, T3, T4 | H17 (int, unit) | 8baccaf |
+| AC-18 | T5 | H18 (e2e, unit) | 8baccaf |
+| NFR-5 | T2 | H19 (int) | 8baccaf |
+| NFR-7 | T3, T4, T5 | H20 (unit) | 8baccaf |
+| NFR-8 | T1, T2 | H21 (check) | 8baccaf |
+| C-1 | T1, T2, T3 | H22 (int) | 8baccaf, 34e98bd |
+| C-2 | T1, T2, T3 | H23 (int) | 8baccaf |
+| C-3 | T1, T3 | H24 (unit) | 8baccaf |
+| C-4 | T1, T2, T3 | H25 (int) | 8baccaf |
+| U-3 | T4 | H10 (via AC-10) | 8baccaf |
+| U-4 | T1, T2 | H4 (via AC-4) | 8baccaf |
