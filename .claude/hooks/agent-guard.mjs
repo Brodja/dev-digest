@@ -5,14 +5,15 @@
 //   node "$CLAUDE_PROJECT_DIR/.claude/hooks/agent-guard.mjs" <role> || exit 2
 //
 // Roles (agent files that wire them):
-//   implementation-planner  implementation-planner.md  Write/Edit only docs/plans/*.md; Agent only `researcher`
+//   implementation-planner  implementation-planner.md  Write/Edit only docs/plans/**/*.md (any letter case);
+//                                 Agent only `researcher`
 //   implementer  implementer.md   no do-not-touch paths; no history-changing git, no `docker compose down -v`
 //   test-writer  test-writer.md   Write/Edit only test paths; Bash with the implementer's denylist
 //   doc-writer   doc-writer.md    Write/Edit only Markdown under docs/ and <pkg>/docs/ (not docs/plans/,
 //                                 docs/agent-prompts/, docs/agent-skills/); no Bash
 //   spec-creator spec-creator.md  Write/Edit only specs/**/*.md and <pkg>/specs/**/*.md (server, client,
-//                                 reviewer-core, mcp-server); Agent only `researcher`; no Bash; MCP only
-//                                 the read-only devdigest tools
+//                                 reviewer-core, mcp-server), never a README.md or TEMPLATE.md there;
+//                                 Agent only `researcher`; no Bash; MCP only the read-only devdigest tools
 //   readonly     architecture-reviewer.md, plan-verifier.md — every routed tool is blocked (second layer
 //                behind their `tools: Read, Glob, Grep` allowlist)
 //
@@ -21,7 +22,9 @@
 // Fails closed: a bad role, unreadable input or a failed git check blocks the call. The `|| exit 2` in
 // the hook command also turns a crash or a missing `node` into a block instead of a silent pass.
 // Deny checks ignore letter case, because NTFS does: `.CLAUDE/x` is the same folder as `.claude/x`.
-// Allow lists stay case-sensitive, so a case variant falls through to a block (fail closed).
+// Allow lists stay case-sensitive, so a case variant falls through to a block (fail closed) — except the
+// implementation-planner's docs/plans/ check, which compares the lower-cased path on purpose: on NTFS
+// `DOCS/Plans/x.md` is the same file as `docs/plans/x.md`. Every allow pattern accepts subfolders.
 // This is a guardrail against mistakes, not a sandbox: Bash can still write files, and test code that
 // test-writer runs can reach any file.
 // Tests: node --test .claude/hooks/agent-guard.test.mjs
@@ -205,6 +208,8 @@ function guardDocWriterFile() {
 // ----------------------------------------------------------------------------------------- spec-creator
 
 const SPEC_PATHS = [/^specs\/(.+\/)?[^/]+\.md$/, /^(server|client|reviewer-core|mcp-server)\/specs\/(.+\/)?[^/]+\.md$/];
+// The rules and the template of every spec — people edit them, spec-creator only reads them.
+const SPEC_RULE_FILES = new Set(["readme.md", "template.md"]);
 // Read-only tools of the devdigest MCP server (readOnlyHint: true); run_agent_on_pr starts a paid review.
 const SPEC_MCP_READ = new Set([
   "mcp__devdigest__list_agents",
@@ -216,7 +221,7 @@ const SPEC_MCP_READ = new Set([
 function guardSpecCreator() {
   if (FILE_TOOLS.has(tool)) {
     const t = target();
-    const { abs, rel, inside } = t;
+    const { abs, rel, lc, inside } = t;
     if (!inside) block(`${tool} outside the project is out of scope — '${abs}'`);
     denyShared(t);
     if (!SPEC_PATHS.some((re) => re.test(rel))) {
@@ -224,6 +229,9 @@ function guardSpecCreator() {
         `spec-creator may write only Markdown specs: specs/**/*.md (cross-package) and ` +
           `<server|client|reviewer-core|mcp-server>/specs/**/*.md — refused '${rel}'. Report the need instead`,
       );
+    }
+    if (SPEC_RULE_FILES.has(lc.split("/").pop() ?? "")) {
+      block(`'${rel}' holds the spec rules or the template — people edit it; report the needed change instead`);
     }
     return allow();
   }

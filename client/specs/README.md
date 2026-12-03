@@ -7,4 +7,4 @@ the top-level [specs/](../../specs/README.md), which also holds the rules for na
 File name: `YYYY-MM-DD-<feature-slug>.md` (e.g. `2026-12-03-severity-filter.md`), Spec ID
 `SPEC-YYYY-MM-DD-<feature-slug>`. Written with the user by the
 [`spec-creator`](../../.claude/agents/spec-creator.md) agent.
-Older specs `NNN-<feature>.md` predate this rule and keep their names.
+Legacy specs `NNN-<feature>.md` stay as they are (name and format); the new format applies only to new specs.

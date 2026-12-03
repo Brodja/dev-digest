@@ -67,6 +67,12 @@ rule("implementation-planner: Write only docs/plans/*.md, never the spec", [
   ["implementation-planner", edit("server/specs/2026-12-03-x.md"), 2],
 ]);
 
+rule("implementation-planner: docs/plans/ in any letter case and subfolders (NTFS)", [
+  ["implementation-planner", write("DOCS/Plans/006-x.md"), 0],
+  ["implementation-planner", write("docs/plans/archive/006-x.md"), 0],
+  ["implementation-planner", write("docs/plansx/006-x.md"), 2],
+]);
+
 rule("implementation-planner: Agent only researcher", [
   ["implementation-planner", agent("researcher"), 0],
   ["implementation-planner", agent("general-purpose"), 2],
@@ -162,12 +168,20 @@ rule("doc-writer: no shell", [
 
 rule("spec-creator: Write/Edit only Markdown specs", [
   ["spec-creator", write("specs/2026-12-03-blast-radius-overview.md"), 0],
-  ["spec-creator", write("specs/README.md"), 0],
   ["spec-creator", write("server/specs/2026-12-03-x.md"), 0],
   ["spec-creator", edit("client/specs/003-conventions.md"), 0],
   ["spec-creator", write("reviewer-core/specs/2026-12-03-x.md"), 0],
-  ["spec-creator", write("mcp-server/specs/README.md"), 0],
   ["spec-creator", write(abs("specs/archive/2026-12-03-x.md")), 0],
+]);
+
+rule("spec-creator: spec READMEs and the template are people's, case-insensitive", [
+  ["spec-creator", edit("specs/README.md"), 2],
+  ["spec-creator", edit("specs/TEMPLATE.md"), 2],
+  ["spec-creator", edit(abs("specs/TEMPLATE.md")), 2],
+  ["spec-creator", write("server/specs/README.md"), 2],
+  ["spec-creator", write("mcp-server/specs/README.md"), 2],
+  ["spec-creator", write("client/specs/Readme.md"), 2],
+  ["spec-creator", write("specs/template.md"), 2],
 ]);
 
 rule("spec-creator: everything outside the spec folders is blocked", [

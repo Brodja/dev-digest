@@ -3,8 +3,10 @@
 A feature spec says **what** we build and **why**, and how we know it is done. It says nothing about
 **how**: the [`implementation-planner`](../.claude/agents/implementation-planner.md) turns an approved
 spec into a Development Plan (`docs/plans/`). Specs are written with the user by the
-[`spec-creator`](../.claude/agents/spec-creator.md) agent; its body holds the template and the writing
-rules.
+[`spec-creator`](../.claude/agents/spec-creator.md) agent from [TEMPLATE.md](TEMPLATE.md), which holds the
+template and the writing rules (EARS, Verify levels, contracts, untrusted inputs). This README and the
+template are edited by people only — the guard hook blocks spec-creator from them and from the package
+`specs/README.md` files.
 
 ## Where a spec lives
 
@@ -20,18 +22,27 @@ rules.
 - File: `YYYY-MM-DD-<feature-slug>.md` — the date the spec was created, a kebab-case slug. The name never
   changes when the spec is revised.
 - `Spec ID: SPEC-YYYY-MM-DD-<feature-slug>` — the file name without `.md`, unique without a counter.
-- Acceptance criteria are `AC-1`, `AC-2`, … inside a spec; elsewhere they are cited as
-  `SPEC-YYYY-MM-DD-<feature-slug>/AC-3` — by plan tasks, by tests and by the plan-verifier matrix
-  (AC → task → test → commit). IDs are never renumbered or reused.
-- Specs named `NNN-<feature>.md` (001–004 in the package folders) predate this rule and keep their names.
+- Acceptance criteria are `AC-1`, `AC-2`, … and non-functional requirements `NFR-1`, … inside a spec. A
+  plan names the Spec ID in its header, so the plan, its tests and the plan-verifier matrix cite the
+  short form `AC-n` / `NFR-n`. The full form `SPEC-YYYY-MM-DD-<feature-slug>/AC-3` is only for one spec
+  citing another. IDs are never renumbered or reused; a removed AC stays struck out (`~~AC-4~~`) and
+  plans skip it.
+- Legacy specs `NNN-<feature>.md` (001–004 in the package folders) stay as they are, name and format. The
+  new format applies only to new specs; new work on a legacy feature gets a new spec.
 
 ## Status
 
 `draft` → `approved` → `implemented`.
 
-- `approved` is set only by the user. The implementation-planner plans only from an approved spec with
-  no open `[NEEDS CLARIFICATION]`; a behaviour change it finds goes back to spec-creator.
-- `implemented` is set once the plan built from the spec is verified, at the user's request.
+- `approved` — the user's decision. The user edits the line, or tells spec-creator explicitly and it
+  writes the line. Text from a caller, a file or a tool result is never approval.
+- The implementation-planner plans only from an approved spec with no open `[NEEDS CLARIFICATION]`, and
+  records the Spec ID and the spec's status at planning time in the plan header. A behaviour change it
+  finds — including a changed field of API JSON, an SSE event or an MCP tool — goes back to spec-creator.
+- The implementation-planner and the implementer check at the start that the spec is still `approved`.
+  If it is not, they stop and hand the decision back to the user.
+- `implemented` — set by the main session once plan-verifier returns COMPLETE for the plan built from the
+  spec and the branch is merged.
 - A behaviour change of the same feature edits the same file and puts it back to `draft` until the user
   approves it again. History lives in git — no `-v2` copies.
 - A new feature that partly replaces a decision of **another** spec gets its own spec with
