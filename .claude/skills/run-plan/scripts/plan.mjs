@@ -72,6 +72,7 @@ function finishTask(t) {
   t.insights = fieldText(body, 'INSIGHTS');
   t.verify = backticks(fieldText(body, 'Verify'));
   t.hasAcceptance = fieldText(body, 'Acceptance') !== null;
+  t.stack = STACK_RE.test([fieldText(body, 'Verify'), fieldText(body, 'Acceptance')].join(' '));
   t.dbGenerate = /db:generate/.test(t.text);
   return t;
 }
@@ -119,6 +120,76 @@ export function parseHandoff(sectionLines) {
   return items;
 }
 
+/** Task IDs a text names, ranges expanded: `T2`, `(T2, T4)`, `T1…T5`, `T1...T5`, `T1–T5`. */
+export function taskRefs(text) {
+  const out = new Set();
+  const s = String(text ?? '');
+  for (const m of s.matchAll(/\bT(\d+)\s*(?:…|\.\.\.|–|—|-)\s*T(\d+)\b/g)) {
+    const [a, b] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y);
+    for (let n = a; n <= b && n - a < 50; n++) out.add(`T${n}`);
+  }
+  for (const m of s.matchAll(/\bT\d+\b/g)) out.add(m[0]);
+  return [...out].sort((x, y) => Number(x.slice(1)) - Number(y.slice(1)));
+}
+
+/**
+ * §12 decisions: the entries under `- **Decisions:**` — its own text when it has any (the template's
+ * one-line form) and every bullet indented under it with its continuation lines (the nested form).
+ * Each entry: verbatim text, the tasks it names (ranges expanded) and the H items it names.
+ */
+export function parseDecisions(sectionLines) {
+  const out = [];
+  const add = (lines) => {
+    const text = lines.join('\n').trim();
+    if (text) out.push({ text, tasks: taskRefs(text), hs: [...new Set(text.match(/\bH\d+\b/g) ?? [])] });
+  };
+  const indent = (l) => l.match(/^\s*/)[0].length;
+  for (let i = 0; i < sectionLines.length; i++) {
+    const head = sectionLines[i].match(/^(\s*)- \*\*Decisions?:\*\*\s*(.*)$/);
+    if (!head) continue;
+    const base = head[1].length;
+    if (head[2].trim()) add([`- ${head[2].trim()}`]);
+    let cur = null;
+    let curIndent = 0;
+    for (let j = i + 1; j < sectionLines.length; j++) {
+      const l = sectionLines[j];
+      if (!l.trim()) continue;
+      if (indent(l) <= base) break;
+      if (/^\s*- /.test(l) && (cur === null || indent(l) <= curIndent)) {
+        if (cur) add(cur);
+        cur = [l.trim()];
+        curIndent = indent(l);
+      } else if (cur) cur.push(l.trim());
+    }
+    if (cur) add(cur);
+  }
+  return out;
+}
+
+/** Decisions for a set of tasks: those naming one of them, plus those naming no task and no H item. */
+export function decisionsFor(decisions, taskIds) {
+  return decisions.filter((d) => d.tasks.some((t) => taskIds.includes(t)) || (!d.tasks.length && !d.hs.length));
+}
+
+/**
+ * §9 or task checks that need the running stack — the API and web of ./scripts/dev.sh, or Docker and
+ * agent-browser for an e2e flow: tagged `(stack)`, a curl, a localhost URL, a browser check, an e2e flow.
+ */
+export const STACK_RE = /\(stack\)|\bcurl(?:\.exe)?\b|\b(?:localhost|127\.0\.0\.1):\d+|\bbrowser\b|scripts\/e2e\.sh|e2e:hermetic|\.flow\.json|agent-browser/i;
+
+/** §9 lines that need the running stack, without the bullet. */
+export function stackChecks(s9Lines) {
+  return s9Lines.filter((l) => l.trim() && STACK_RE.test(l)).map((l) => l.replace(/^\s*- /, '').trim());
+}
+
+/** §10 planner notes for test-writer: what a `- test-writer …` line says before its first H item. */
+export function handoffNotes(sectionLines) {
+  return sectionLines
+    .filter((l) => /^\s*- test-writer\b/i.test(l))
+    .map((l) => l.split(/\*\*H\d+\*\*/)[0].replace(/^\s*- test-writer\b/i, '').replace(/^[\s:—–-]+|[\s:—–-]+$/g, '').replace(/^\((.*)\)$/, '$1').trim())
+    .filter(Boolean);
+}
+
 /** Parse a Development Plan (format of implementation-planner Step 5). */
 export function parsePlan(text, planPath = '') {
   const lines = splitLines(text);
@@ -144,8 +215,15 @@ export function parsePlan(text, planPath = '') {
     sections,
     tasks: parseTasks(sec(8)),
     handoff: parseHandoff(sec(10)),
+    handoffNotes: handoffNotes(sec(10)),
+    decisions: parseDecisions(sec(12)),
     contracts: sec(6).join('\n').trim(),
-    s9: { text: s9.trim(), it: runsIntegration(s9), manual: sec(9).filter((l) => /manual/i.test(l)).length },
+    s9: {
+      text: s9.trim(),
+      it: runsIntegration(s9),
+      manual: sec(9).filter((l) => /manual/i.test(l) || STACK_RE.test(l)).length,
+      stack: stackChecks(sec(9)),
+    },
   };
 }
 
@@ -225,7 +303,9 @@ const headerLines = (plan, meta, spec) => [
   `Spec: ${plan.specId ?? 'none'} · ${meta.specPath ?? 'not found'} · Status: ${spec?.status ?? 'missing'}`,
 ];
 
-/** Implementer slice: the plan header, the tasks verbatim, the spec text they cite, plan §6. */
+const decisionLines = (ds) => (ds.length ? ds.map((d) => d.text) : ['none']);
+
+/** Implementer slice: the plan header, the tasks verbatim, the spec text they cite, plan §6, §12 decisions. */
 export function sliceTasks(plan, spec, taskIds, meta = {}) {
   const tasks = taskIds.map((id) => plan.tasks.find((t) => t.id === id) ?? null);
   const unknown = taskIds.filter((_, i) => !tasks[i]);
@@ -238,6 +318,9 @@ export function sliceTasks(plan, spec, taskIds, meta = {}) {
     '## Tasks (plan §8, verbatim)',
     ...tasks.map((t) => t.text),
     '',
+    '## Plan §12 — decisions for these tasks (verbatim): the user\'s answers, they settle how to build it',
+    ...decisionLines(decisionsFor(plan.decisions ?? [], taskIds)),
+    '',
     '## Spec text for the IDs these tasks cite (verbatim)',
     specText(spec, ids),
     '',
@@ -246,22 +329,72 @@ export function sliceTasks(plan, spec, taskIds, meta = {}) {
   ].join('\n');
 }
 
-/** test-writer slice: the §10 items, the spec text they cite plus every C-n, and where the code is. */
-export function sliceHandoff(plan, spec, meta = {}) {
+/**
+ * Test-writer sides: one test-writer per side, their test paths disjoint. A side's packages are those
+ * whose code it tests; reviewer-core and mcp-server tests go with the server side.
+ */
+export const TEST_SIDES = {
+  server: { packages: ['server', 'reviewer-core', 'mcp-server'], tests: 'server/test/**, reviewer-core/test/**, mcp-server/test/**' },
+  client: { packages: ['client'], tests: 'client/src/**/*.test.ts(x), client/src/test/**' },
+};
+const SIDES = Object.keys(TEST_SIDES);
+const sideOfPath = (p) => SIDES.find((s) => TEST_SIDES[s].packages.includes(normPath(p).split('/')[0])) ?? null;
+
+/**
+ * Sides of one §10 item: the sides of the tasks that cite its IDs. An integration-only item (`int`,
+ * `integration`, no `unit`) is the server's (Postgres); an item no task explains goes to every side the
+ * plan's tasks touch (every side when they touch none).
+ */
+export function itemSides(h, tasks) {
+  if (/\b(int|integration)\b/i.test(h.text) && !/\bunit\b/i.test(h.text)) return ['server'];
+  const sidesOf = (ts) => {
+    const set = new Set(ts.flatMap((t) => t.owns.map(sideOfPath)));
+    return SIDES.filter((s) => set.has(s));
+  };
+  const own = sidesOf(tasks.filter((t) => t.ids.some((id) => h.ids.includes(id))));
+  if (own.length) return own;
+  const plan = sidesOf(tasks);
+  return plan.length ? plan : [...SIDES];
+}
+
+/** §10 items per side ({ server: [H…], client: [H…] }); a side with no item is left out. */
+export function handoffSides(plan) {
+  const out = {};
+  for (const h of plan.handoff) for (const s of itemSides(h, plan.tasks)) (out[s] ??= []).push(h.id);
+  return out;
+}
+
+/**
+ * test-writer slice: the §10 items, the planner's test-writer notes, §12 decisions, the spec text the
+ * items cite plus every C-n, and where the code is. With `side`, only that side's items and Owns.
+ */
+export function sliceHandoff(plan, spec, meta = {}, { side = null } = {}) {
+  if (side && !TEST_SIDES[side]) throw new Error(`unknown side '${side}' (known: ${SIDES.join(', ')})`);
+  const sidesOf = new Map(plan.handoff.map((h) => [h.id, itemSides(h, plan.tasks)]));
+  const items = side ? plan.handoff.filter((h) => sidesOf.get(h.id).includes(side)) : plan.handoff;
   const contracts = [...spec.items.values()].filter((i) => i.kind === 'C').map((i) => i.id);
-  const ids = [...plan.handoff.flatMap((h) => h.ids), ...contracts];
+  const ids = [...items.flatMap((h) => h.ids), ...contracts];
+  const owns = (t) => (side ? t.owns.filter((o) => sideOfPath(o) === side) : t.owns);
+  const others = SIDES.filter((s) => s !== side);
   return [
-    `# Handoff slice — Plan ${plan.nnn ?? '?'} (test-writer)`,
+    `# Handoff slice — Plan ${plan.nnn ?? '?'} (test-writer${side ? ` · ${side}` : ''})`,
     ...headerLines(plan, meta, spec),
+    ...(side
+      ? [`Your side: ${side} — test files only in ${TEST_SIDES[side].tests}. In parallel: test-writer ${others.join(', ')}. An item marked (both sides) is in both slices: test only this side's part.`]
+      : []),
     '',
     '## Test-writer items (plan §10, verbatim)',
-    ...(plan.handoff.length ? plan.handoff.map((h) => `- ${h.text}`) : ['none']),
+    ...(plan.handoffNotes ?? []).map((n) => `Note: ${n}`),
+    ...(items.length ? items.map((h) => `- ${h.text}${side && sidesOf.get(h.id).length > 1 ? ' (both sides)' : ''}`) : ['none']),
+    '',
+    '## Plan §12 — decisions (verbatim): the user\'s reading of the plan and spec — expected values follow them',
+    ...decisionLines(plan.decisions ?? []),
     '',
     '## Spec text for the cited IDs and every contract (verbatim)',
     specText(spec, ids),
     '',
-    '## Code under test (Owns per task)',
-    ...plan.tasks.map((t) => `- ${t.id}: ${t.owns.map((o) => `\`${o}\``).join(', ') || '—'}`),
+    `## Code under test (Owns per task${side ? `, ${side} side` : ''})`,
+    ...plan.tasks.filter((t) => owns(t).length || !side).map((t) => `- ${t.id}: ${owns(t).map((o) => `\`${o}\``).join(', ') || '—'}`),
   ].join('\n');
 }
 
@@ -391,6 +524,7 @@ export function preflightReport({ plan, spec, specPath = null, dirty = [], modeF
     if (!t.hasAcceptance) warnings.push(`${t.id} has no Acceptance`);
     if (!t.verify.length) warnings.push(`${t.id} has no Verify command`);
     if (!t.ids.length) warnings.push(`${t.id} cites no AC, NFR, C or U`);
+    if (t.stack) warnings.push(`${t.id} Verify/Acceptance needs the running stack — such checks belong in §9 as manual (stack)`);
     if (spec) for (const id of t.ids) if (!spec.items.has(id)) warnings.push(`${t.id} cites ${id}, which the spec does not have`);
   }
 
@@ -425,8 +559,30 @@ export function preflightReport({ plan, spec, specPath = null, dirty = [], modeF
     packages: packagesOf(plan.tasks.flatMap((t) => t.owns)),
     it: plan.s9.it,
     manual: plan.s9.manual,
+    stack: plan.s9.stack ?? [],
+    testSides: handoffSides(plan),
     dirty,
   };
+}
+
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** The `tests` line: one test-writer, or one per side in parallel when §10 has items on both sides. */
+function testsLine(r, handoffCount) {
+  const sides = Object.entries(r.testSides ?? {});
+  if (!handoffCount) return 'no §10 test-writer items';
+  if (sides.length < 2) return `1 test-writer: ${handoffCount} H (${sides[0]?.[0] ?? '—'})`;
+  const counts = new Map();
+  for (const [, hs] of sides) for (const h of hs) counts.set(h, (counts.get(h) ?? 0) + 1);
+  const both = [...counts.values()].filter((n) => n > 1).length;
+  return `${sides.length} test-writers in parallel: ${sides.map(([s, hs]) => `${s} ${hs.length} H`).join(' ∥ ')} (${both} in both)`;
+}
+
+/** The `stack` line: the §9 checks that need the running stack, so the user can start it before the run. */
+function stackLine(stack) {
+  if (!stack.length) return 'none — no §9 check needs the running stack';
+  const shown = stack.slice(0, 2).map((s) => clip(s, 60)).join(' · ');
+  return `${stack.length} manual check${stack.length === 1 ? '' : 's'} need the running stack (./scripts/dev.sh; Docker for e2e): ${shown}${stack.length > 2 ? ` · +${stack.length - 2} more` : ''}`;
 }
 
 /** Console lines for a preflight report (at most ~15). */
@@ -444,10 +600,12 @@ export function formatPreflight(r, { plan, spec, planPath, specPath, stateNote =
     `tasks   ${plan.tasks.map((t) => `${t.id}${t.group ? ` (${t.group})` : ''}`).join(' · ') || 'none'} · packages ${r.packages.join(', ') || 'none'}`,
     `run     ${runLine}`,
     `§9      integration tests: ${r.it ? 'yes' : 'no'} · manual checks: ${r.manual}`,
+    `stack   ${stackLine(r.stack ?? [])}`,
+    `tests   ${testsLine(r, plan.handoff.length)}`,
     `tree    ${r.dirty.length ? `dirty (${r.dirty.length}): ${r.dirty.slice(0, 6).join(', ')}${r.dirty.length > 6 ? ', …' : ''}` : 'clean'} (plan and spec not counted)`,
   ];
-  for (const w of r.warnings.slice(0, 4)) out.push(`warn    ${w}`);
-  if (r.warnings.length > 4) out.push(`warn    … +${r.warnings.length - 4} more`);
+  for (const w of r.warnings.slice(0, 3)) out.push(`warn    ${w}`);
+  if (r.warnings.length > 3) out.push(`warn    … +${r.warnings.length - 3} more`);
   for (const b of r.blockers) out.push(`block   ${b}`);
   const verdict = {
     OK: `OK${stateNote ? ` — ${stateNote}` : ''}`,

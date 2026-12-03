@@ -170,6 +170,23 @@ export function reportStatus(text) {
   return s.match(STATUS_RE)?.[1] ?? (/\bBLOCKED\b/.test(head) ? 'BLOCKED' : null);
 }
 
+/**
+ * Flag words of a final report with their counts. A word followed by a number is a labelled count
+ * (`CRITICAL 0 · WARNING 3`, `PARTIAL: 2`): the first such number is the count, so `CRITICAL 0` is not
+ * one CRITICAL. A word with no labelled count anywhere counts its bare mentions (finding rows). Zeros
+ * are left out.
+ */
+export function flagCounts(text) {
+  const s = String(text ?? '');
+  const out = {};
+  for (const w of FLAG_WORDS) {
+    const labelled = s.match(new RegExp(`\\b${w}\\b\\**[ \\t]*[:=×]?[ \\t]*\\**(\\d+)(?![\\d-]|[.:/]\\d)`));
+    const n = labelled ? Number(labelled[1]) : (s.match(new RegExp(`\\b${w}\\b`, 'g')) ?? []).length;
+    if (n) out[w] = n;
+  }
+  return out;
+}
+
 const NOTIF_RE = /<task-notification>([\s\S]*?)<\/task-notification>/g;
 const tag = (body, name) => body.match(new RegExp(`<${name}>([^<]*)</${name}>`))?.[1]?.trim() ?? null;
 
@@ -336,7 +353,7 @@ export function analyzeTranscript(records, { roots = [], since = -Infinity, unti
     ? {
         lines: lastText.trim().split('\n').length,
         status: reportStatus(lastText),
-        mentions: Object.fromEntries(FLAG_WORDS.map((w) => [w, (lastText.match(new RegExp(`\\b${w}\\b`, 'g')) ?? []).length]).filter(([, n]) => n)),
+        mentions: flagCounts(lastText),
       }
     : null;
   t.times.sort((a, b) => a - b);

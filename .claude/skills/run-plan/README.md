@@ -11,13 +11,13 @@ subagents. The procedure is [SKILL.md](SKILL.md); the agents are in
 | File | Role |
 |------|------|
 | `SKILL.md` | the procedure, arguments, brief templates |
-| `scripts/plan.mjs` | pure: parse plan and spec, slices, Owns matching, group disjointness, preflight report |
+| `scripts/plan.mjs` | pure: parse plan and spec (§12 decisions, §9 stack checks), slices, test-writer sides, Owns matching, group disjointness, preflight report |
 | `scripts/results.mjs` | pure: vitest JSON and tsc output → failures keyed without line numbers, NEW/OLD, compact lines, snapshot diff |
 | `scripts/io.mjs` | repo root, git, loading a plan with its spec, state files |
-| `scripts/preflight.mjs` | step 0 — statuses, run groups, dirty tree; writes `state.json` |
-| `scripts/slice.mjs` | the brief of one agent: `--tasks`, `--handoff`, `--ids` |
+| `scripts/preflight.mjs` | step 0 — statuses, run groups, stack checks, test-writer split, dirty tree; writes `state.json` |
+| `scripts/slice.mjs` | the slice of one agent: `--tasks`, `--handoff [--side server|client]`, `--ids`; with `--agent <name>` written to `slices/<name>.md` |
 | `scripts/checks.mjs` | `baseline`, `related`, `full`, `changed`, `owns`, `snapshot`, `delta` |
-| `scripts/*.test.mjs`, `scripts/fixtures/` | deterministic tests (a plan in the 006 format, a spec with C-n and U-n) |
+| `scripts/*.test.mjs`, `scripts/fixtures/` | deterministic tests (a plan in the 006 format with §12 decisions and stack checks, a spec with C-n and U-n) |
 
 Scripts reused from other skills: `pr-self-review/scripts/scope.mjs` and `depcruise-changed.mjs` (called
 with `HEAD`: the uncommitted change set of the run), `engineering-insights/scripts/append-insight.sh`.
@@ -29,7 +29,8 @@ line) — keep those names and formats, or update `workflow-retro/scripts/retro.
 
 | Path | Written by | Holds |
 |------|------------|-------|
-| `state.json` | preflight | plan and spec paths, start SHA, `run` groups, packages, `it`, files dirty at start |
+| `state.json` | preflight | plan and spec paths, start SHA, `run` groups, packages, `it`, `stackChecks`, `testSides` (§10 items per test-writer side), files dirty at start |
+| `slices/<agent>.md` | `slice.mjs --agent` | the slice a brief names: `implementer-<X>`, `implementer-fix<r>-<X>`, `test-writer[-<side>]` |
 | `baseline.json` | `checks.mjs baseline` | per package and check: exit, summary, failure keys (OLD from then on) |
 | `logs/` | `checks.mjs` | full typecheck and vitest output and vitest JSON of every run |
 | `snapshots/<n>.json` | `checks.mjs snapshot` | content hash per changed file, before a fix round |
@@ -68,7 +69,7 @@ line) — keep those names and formats, or update `workflow-retro/scripts/retro.
 ## Tests
 
 ```sh
-node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-plan/scripts/results.test.mjs
+node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-plan/scripts/results.test.mjs .claude/skills/run-plan/scripts/slice.test.mjs
 ```
 
 ## Verification log
@@ -87,6 +88,16 @@ node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-pla
 
 ## Changelog
 
+- **1.1.0** (2026-12-03) — Retro of the first run (plan 006, [ledger](../../../docs/retros/ledger.md)):
+  - §12 decisions in the slices: `--tasks` gets those naming its tasks (ranges `T1…T5` expanded) or no
+    task, `--handoff` all of them — B1 of that run was a test written against a decision it never saw.
+  - Two test-writers in parallel, one per side (server ∥ client), when §10 has items on both; an item
+    goes to the sides of the tasks citing its IDs, an `int`-only item to the server. The brief says
+    whether integration tests are available (`it` in state.json).
+  - Slices go to `.run-plan/<NNN>/slices/<agent>.md`; briefs name the file instead of carrying it, so
+    the slice text no longer passes through the orchestrator.
+  - Preflight shows the §9 checks that need the running stack on their own line and warns on a task
+    whose Verify or Acceptance needs it (the planner puts those in §9 as `manual (stack)`).
 - **1.0.0** (2026-12-03) — First version, from the SDD workflow audit: preflight, slices, compact NEW/OLD
   checks, test-writer on the spec's ACs, reviewer ∥ verifier, checkpoint, bounded fix rounds with delta
   re-checks, AC/NFR/C/U matrix.

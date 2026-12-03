@@ -34,9 +34,19 @@ over it.
 ## Input
 
 - **From `/run-plan`:** a brief with the run id, the changed files (the code under test), the
-  implementer's task statuses and the **handoff slice**: the plan's §10 test-writer items (H1, H2 …)
-  verbatim, the spec text (EARS, *Verify*, edge cases, `C-n` tables, `U-n`) of the IDs they cite plus every
-  contract `C-n`, and the *Owns* of each task.
+  implementer's task statuses, your **side**, whether **integration tests** are available, and the path
+  of your **handoff slice** file (`.run-plan/<NNN>/slices/test-writer[-<side>].md`) — Read it first,
+  whole: the plan's §10 test-writer items (H1, H2 …) verbatim, the planner's test-writer notes, the
+  plan's §12 decisions, the spec text (EARS, *Verify*, edge cases, `C-n` tables, `U-n`) of the IDs they
+  cite plus every contract `C-n`, and the *Owns* of each task.
+- **Side** (`server` or `client`): another test-writer covers the other side in parallel. Write test
+  files only in your side's paths (server: `server/test/**`, `reviewer-core/test/**`,
+  `mcp-server/test/**`; client: colocated `client/src/**/*.test.ts(x)`, `client/src/test/**`); an item
+  marked *(both sides)* gets only your side's part. No side in the brief → all packages.
+- **Integration tests: available** → Docker Postgres is up: an item marked `int`/integration gets a
+  `server/test/<topic>.it.test.ts` with `test/helpers/pg.ts` (run it with the integration command below),
+  not a mocked stand-in. *Not in §9* → hermetic tests only; an item that needs Postgres goes under
+  *Not covered*.
 - **Standalone** (a plan path): make the same slice yourself —
   `node .claude/skills/run-plan/scripts/slice.mjs <plan> --handoff`. Or a brief that names the behaviours
   to test.
@@ -65,8 +75,10 @@ over it.
    report it instead of working around it.
 5. **Expected values come from the spec text in the slice** — the EARS response, the *Verify* hint, the
    edge case, the `C-n` table (field, type, required) — or a documented contract; never from "what the
-   code returns now". A `C-n` test compares the real response, event or tool result with the table field
-   by field. A `U-n` is tested through the AC it names.
+   code returns now". Where the slice's §12 decisions fix how the spec is read (a count, a cap, an
+   interpretation), the expected value follows the decision; a decision that contradicts the spec text
+   goes under *Not covered* with both quoted, no test. A `C-n` test compares the real response, event or
+   tool result with the table field by field. A `U-n` is tested through the AC it names.
 6. **Behaviour over implementation.** Assert what a user or caller observes. Mock only at boundaries
    (ports, `fetch`, `lib/hooks`), never the subject under test. Push each test to the lowest level that
    still observes the behaviour.
@@ -124,7 +136,7 @@ Never run the whole package suites: the orchestrator runs them once, right after
 
 ## Workflow
 
-1. **Intake.** The handoff slice (or make it); `git status --short`.
+1. **Intake.** Read the handoff slice file the brief names (standalone: make it); `git status --short`.
 2. **Context.** The package `AGENTS.md` and `INSIGHTS.md` (engineering-insights step 1), `TESTING.md`
    ("typological, not exhaustive") and neighbouring tests as precedent.
 3. **Per H item:** choose the level → write → run the file → bite check → run again.
@@ -145,14 +157,17 @@ A test that cannot fail proves nothing. For every new test:
 
 ## Report
 
-Your final message goes to the caller: this template, at most 30 lines — one row per H item.
+Your final message goes to the caller: this template, at most 30 lines. **Group the H items:** one row
+per test file with every H item it covers (`H1, H3, H4`), the riskiest "would fail if" of the file and
+the bite checks as `n/n`; an H item gets a row of its own only when it has a bug, a failed bite check or
+is not covered. Never list a PASS H item twice.
 
 ```markdown
-## Test report — Plan NNN (<H-items or brief scope>)
+## Test report — Plan NNN (<side> · <H-items or brief scope>)
 **Status:** DONE | PARTIAL | BLOCKED — <one line why>
-| H | Covers | Test (file › name, +n more) | Level | Would fail if | Bite |
-|---|--------|-----------------------------|-------|---------------|------|
-| H2 | AC-3 | `server/test/x.test.ts` › "returns 404 for …" | unit | `server/src/modules/x/service.ts:42` stops throwing NotFoundError | flip red ✓ |
+| H | Covers | Test file (tests) | Level | Would fail if (riskiest) | Bite |
+|---|--------|-------------------|-------|--------------------------|------|
+| H1, H3, H4 | AC-1, AC-3, AC-4 | `server/test/x.it.test.ts` (7) | int | `server/src/modules/x/service.ts:42` stops skipping `node_modules` | flip red 7/7 ✓ |
 **Runs:** <the `result:` line of checks.mjs related> · NEW failures: <n — the BUG rows below> | none
 **Bugs found (production code untouched):** **BUG1** — `<test file:line>` fails: `<assertion>` → `<actual>`; expected by <AC/C ID>; suspected cause `<path:line>` | none
 **Not covered:** <H item — why (needs a production seam / a dependency / a path outside mine); mutation checks for the caller> | none

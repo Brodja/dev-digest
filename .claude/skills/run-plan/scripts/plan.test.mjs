@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   idsIn, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
   ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
+  taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides,
 } from './plan.mjs';
 
 const PLAN_REL = 'docs/plans/006-sample-feature.md';
@@ -59,7 +60,7 @@ describe('parsePlan', () => {
     assert.deepEqual(p.handoff[0].ids, ['AC-1', 'C-1']);
     assert.ok(!p.handoff[0].text.includes('H2'));
     assert.equal(p.s9.it, false);
-    assert.equal(p.s9.manual, 1);
+    assert.equal(p.s9.manual, 2);
     assert.match(p.contracts, /Sample/);
   });
   test('integration tests in §9: an exclude does not count, a run of .it.test does', () => {
@@ -124,6 +125,93 @@ describe('slices', () => {
   });
   test('a cited ID the spec lacks is named, not dropped', () => {
     assert.match(specText(spec(), ['AC-1', 'AC-9']), /not in the spec: AC-9/);
+  });
+});
+
+describe('§12 decisions in the slices (retro 006, B1)', () => {
+  const meta = { planPath: PLAN_REL, specPath: SPEC_REL };
+  test('task references: single, listed and ranges', () => {
+    assert.deepEqual(taskRefs('→ T1…T3'), ['T1', 'T2', 'T3']);
+    assert.deepEqual(taskRefs('(T2, T4); T1...T2 and T5–T6'), ['T1', 'T2', 'T4', 'T5', 'T6']);
+    assert.deepEqual(taskRefs('EPERM skip (H4)'), []);
+  });
+  test('nested form: one entry per bullet with its continuation lines, tasks and H items', () => {
+    const d = plan().decisions;
+    assert.equal(d.length, 3);
+    assert.deepEqual(d[0].tasks, ['T1', 'T2', 'T3']);
+    assert.deepEqual(d[1].tasks, ['T3']);
+    assert.deepEqual([d[2].tasks, d[2].hs], [['T1'], ['H3']]);
+    assert.match(d[2].text, /before paging[\s\S]*refined 2026-12-04 at the checkpoint, B1/);
+    assert.ok(!d.some((e) => /Cross-model|Back to spec-creator/.test(e.text)));
+  });
+  test('one-line template form', () => {
+    const d = parseDecisions(['- **Decisions:** 2026-12-04 — Q: x → A: "y" → T2', '- **Back to spec-creator:** none']);
+    assert.deepEqual(d.map((e) => e.tasks), [['T2']]);
+  });
+  test('decisionsFor: those naming one of the tasks, plus those naming no task and no H item', () => {
+    const d = [...plan().decisions, { text: 'general', tasks: [], hs: [] }, { text: 'tests only', tasks: [], hs: ['H1'] }];
+    assert.deepEqual(decisionsFor(d, ['T3']).map((e) => e.text.slice(0, 40)), [d[0], d[1], d[3]].map((e) => e.text.slice(0, 40)));
+  });
+  test('implementer slice carries the decisions of its tasks only', () => {
+    const t3 = sliceTasks(plan(), spec(), ['T3'], meta);
+    assert.match(t3, /## Plan §12 — decisions for these tasks[^\n]*\n- 2026-12-04 — Q: execution mode/);
+    assert.match(t3, /samples\.empty/);
+    assert.ok(!t3.includes('before paging'));
+    assert.match(sliceTasks(plan(), spec(), ['T1'], meta), /`total_count` counts rows before paging/);
+  });
+  test('handoff slice carries every decision and the planner\'s test-writer note', () => {
+    const out = sliceHandoff(plan(), spec(), meta);
+    assert.match(out, /## Plan §12 — decisions/);
+    assert.match(out, /before paging[\s\S]*refined 2026-12-04 at the checkpoint, B1/);
+    assert.match(out, /samples\.empty/);
+    assert.match(out, /Note: int = `server\/test\/samples\.it\.test\.ts`/);
+  });
+  test('a plan without §12 says none', () => {
+    const p = parsePlan(planText.split('## 12.')[0], PLAN_REL);
+    assert.deepEqual(p.decisions, []);
+    assert.match(sliceHandoff(p, spec(), meta), /## Plan §12 — decisions[^\n]*\nnone\n/);
+  });
+});
+
+describe('test-writer sides (retro 006)', () => {
+  const meta = { planPath: PLAN_REL, specPath: SPEC_REL };
+  test('items go to the sides of the tasks citing them; integration-only items to the server', () => {
+    assert.deepEqual(handoffSides(plan()), { server: ['H1', 'H2', 'H3'], client: ['H2'] });
+  });
+  test('a side slice: only its items, an item of both sides marked, only its Owns', () => {
+    const out = sliceHandoff(plan(), spec(), meta, { side: 'client' });
+    assert.match(out, /^# Handoff slice — Plan 006 \(test-writer · client\)/);
+    assert.match(out, /Your side: client — test files only in client\/src/);
+    assert.match(out, /- \*\*H2\*\* → AC-2 — unit — empty state text \(both sides\)/);
+    assert.ok(!out.includes('**H1**') && !out.includes('**H3**'));
+    assert.match(out, /- T3: `client\/src\/app\/samples\/\*\*`/);
+    assert.ok(!out.includes('- T1:'));
+    assert.match(out, /before paging/, 'decisions are not filtered by side');
+  });
+  test('an item no task explains goes to the sides the plan touches, not to every side', () => {
+    const serverOnly = plan().tasks.filter((t) => t.id !== 'T3');
+    const h = { id: 'H9', text: '**H9** → AC-9 — unit — x', ids: ['AC-9'] };
+    assert.deepEqual(itemSides(h, serverOnly), ['server']);
+    assert.deepEqual(itemSides(h, plan().tasks), ['server', 'client']);
+    assert.deepEqual(handoffSides({ ...plan(), tasks: serverOnly, handoff: [h] }), { server: ['H9'] });
+  });
+  test('an unknown side throws', () => {
+    assert.throws(() => sliceHandoff(plan(), spec(), meta, { side: 'e2e' }), /unknown side 'e2e'/);
+  });
+});
+
+describe('checks that need the running stack', () => {
+  test('§9: tagged, curl and browser lines are stack checks and count as manual', () => {
+    const { s9 } = plan();
+    assert.equal(s9.stack.length, 2);
+    assert.match(s9.stack[1], /^manual \(stack\): `curl -s http:\/\/localhost:3001\/samples`/);
+  });
+  test('a task whose Verify needs the stack gets a warning', () => {
+    const p = parsePlan(planText.replace('- **Verify:** `pnpm -C client typecheck`', '- **Verify:** `pnpm -C client typecheck` · `curl -s localhost:3001/samples`'), PLAN_REL);
+    assert.equal(p.tasks[2].stack, true);
+    assert.equal(p.tasks[0].stack, false);
+    const r = preflightReport({ plan: p, spec: spec(), specPath: SPEC_REL });
+    assert.match(r.warnings.join('\n'), /T3 Verify\/Acceptance needs the running stack/);
   });
 });
 
@@ -198,5 +286,18 @@ describe('preflightReport', () => {
     assert.ok(lines.length <= 15);
     assert.match(lines.at(-1), /^result {2}OK/);
     assert.match(lines.join('\n'), /parallel: A \[T1, T2\] ∥ B \[T3\]/);
+    assert.match(lines.join('\n'), /\nstack {3}2 manual checks need the running stack \(\.\/scripts\/dev\.sh; Docker for e2e\): manual: open \/samples/);
+    assert.match(lines.join('\n'), /\ntests {3}2 test-writers in parallel: server 3 H ∥ client 1 H \(1 in both\)/);
+  });
+  test('the report stays within 15 lines with many warnings', () => {
+    const r = { ...preflightReport(base()), warnings: ['a', 'b', 'c', 'd', 'e'] };
+    const lines = formatPreflight(r, { plan: plan(), spec: spec(), planPath: PLAN_REL, specPath: SPEC_REL });
+    assert.ok(lines.length <= 15, `${lines.length} lines`);
+    assert.match(lines.join('\n'), /warn {4}… \+2 more/);
+  });
+  test('state carries the stack checks and the §10 sides', () => {
+    const r = preflightReport(base());
+    assert.equal(r.stack.length, 2);
+    assert.deepEqual(Object.keys(r.testSides), ['server', 'client']);
   });
 });

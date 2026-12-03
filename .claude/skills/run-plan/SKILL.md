@@ -1,9 +1,9 @@
 ---
 name: run-plan
-description: "Runs an approved DevDigest Development Plan (docs/plans/NNN, plan 006+ whose spec is approved) end to end from the main session: preflight gate, one baseline, implementer(s) by the plan's mode (parallel only with disjoint Owns), test-writer on the spec's ACs, architecture-reviewer in parallel with plan-verifier, a findings checkpoint where the user picks what to fix, at most two fix rounds that re-check only what changed, and an AC/NFR/C/U → task → test summary. Each agent gets only its slice of the plan and returns at most 30 lines. Never commits, pushes or merges; spec-creator and implementation-planner run before it, by hand. Run as /run-plan <plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<paths>]."
+description: "Runs an approved DevDigest Development Plan (docs/plans/NNN, plan 006+ whose spec is approved) end to end from the main session: preflight gate, one baseline, implementer(s) by the plan's mode (parallel only with disjoint Owns), test-writer on the spec's ACs (one per side, in parallel, when §10 covers server and client), architecture-reviewer in parallel with plan-verifier, a findings checkpoint where the user picks what to fix, at most two fix rounds that re-check only what changed, and an AC/NFR/C/U → task → test summary. Each agent reads only its slice file of the plan (with the §12 decisions) and returns at most 30 lines. Never commits, pushes or merges; spec-creator and implementation-planner run before it, by hand. Run as /run-plan <plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<paths>]."
 disable-model-invocation: true
 argument-hint: "<plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<path>,<path>]"
-version: "1.0.0"
+version: "1.1.0"
 ---
 
 # Run plan — execute an approved Development Plan
@@ -32,9 +32,10 @@ An unknown argument or a `rounds` outside 0–2: say so and stop.
 1. **Scripts do the mechanics** — statuses, slices, checks, changed files, Owns. Use their output; do not
    re-derive it. `S` below is `.claude/skills/run-plan/scripts`; run everything from the repo root, never
    `cd` into a package (it breaks fnm in Bash).
-2. **Only its slice.** Each subagent gets the slice from `slice.mjs` and the data its brief template
-   names — never the whole plan, never another agent's full report. Every brief asks for a final message
-   of at most 30 lines.
+2. **Only its slice, by path.** `slice.mjs … --agent <name>` writes each subagent's slice to
+   `.run-plan/<NNN>/slices/<name>.md` and prints one line; the brief names that file and the agent Reads
+   it — never paste a slice into a brief, never send the whole plan or another agent's full report. Every
+   brief asks for a final message of at most 30 lines.
 3. **Parallel only where preflight says so** (`run` in `.run-plan/<NNN>/state.json`): one message with
    several Agent calls. Never pass `model`, except `review=opus`.
 4. **You change nothing yourself.** Code and tests change only through implementer and test-writer. Your
@@ -55,6 +56,11 @@ An unknown argument or a `rounds` outside 0–2: say so and stop.
 - exit 2 **NEEDS DECISION** (other files dirty) → AskUserQuestion "The working tree has other changes:
   <files>. Run anyway, treating them as there before the run?" — *Stop (Recommended)* / *Run anyway*.
   Run anyway → re-run with `--accept-dirty`.
+- `stack` line other than `none` → tell the user, before anything runs: these §9 manual checks need the
+  running stack (`./scripts/dev.sh`; Docker for e2e flows) — they may start it now and run the checks
+  after step 4. You never run them. A `warn … needs the running stack` on a task: say that the plan
+  should carry it in §9 as `manual (stack)` (implementation-planner); the run goes on, and that
+  acceptance item stays a manual check in the summary.
 - `extra=`: Read each file and sort every point: context for a task (note which task) or a **behaviour
   change** (a new or changed AC, a different user-visible result, an API, SSE or MCP field). A behaviour
   change stops the run: it goes to spec-creator, then the planner.
@@ -69,14 +75,15 @@ failure it records is OLD from now on — the known Windows ones are listed in
 
 For each entry of `run` in state.json (`single` = one implementer with every task):
 
-1. `node $S/slice.mjs <plan> --tasks <ids>`
+1. `node $S/slice.mjs <plan> --tasks <ids> --agent implementer-<X>` (`<X>` = the group letter, or
+   `single`) — one line: the slice file, its size, the §12 decisions it carries.
 2. Agent `implementer`, all groups in one message when parallel:
 
 ```
 /run-plan <NNN> · plan <plan path> · your tasks: <ids> (group <X>; in parallel: <other groups' ids> | none)
+Your slice: .run-plan/<NNN>/slices/implementer-<X>.md — Read it first, whole: plan header, your tasks, the §12 decisions for them, the spec text they cite, plan §6.
 Baseline: .run-plan/<NNN>/baseline.json — run checks with `node .claude/skills/run-plan/scripts/checks.mjs … --plan <plan path>`.
 Extra context from the user (not new requirements): <points for these tasks | none>
-<slice output, verbatim>
 Final message: your compact report, at most 30 lines.
 ```
 
@@ -93,22 +100,32 @@ Keep from each report: the task table, *Deviations*, *For reviewers*, *Insight c
 
 ## Step 3 — Tests (not with `tests=off`)
 
-1. `node $S/slice.mjs <plan> --handoff` · `node $S/checks.mjs changed --plan <plan>`
-2. Agent `test-writer`:
+How many test-writers: `testSides` in state.json (also the preflight `tests` line). Both `server` and
+`client` there → **two test-writers in parallel**, one message, one per side; their test paths are
+disjoint (server: `server/test/**`, `reviewer-core/test/**`, `mcp-server/test/**`; client:
+`client/src/**/*.test.ts(x)`, `client/src/test/**`). One side → one test-writer, no `--side`.
+
+1. Per side: `node $S/slice.mjs <plan> --handoff --side <side> --agent test-writer-<side>` (one
+   test-writer: `--handoff --agent test-writer`) · once: `node $S/checks.mjs changed --plan <plan>`.
+2. Agent `test-writer` per side:
 
 ```
-/run-plan <NNN> · plan <plan path> · write the tests for the §10 items below.
+/run-plan <NNN> · plan <plan path> · write the tests for the §10 items in your slice.
+Your slice: .run-plan/<NNN>/slices/test-writer[-<side>].md — Read it first, whole: §10 items, the §12 decisions (expected values follow them), the spec text they cite, Owns.
+Side: <side> — test files only in <the side's test paths>; test-writer <other side> writes the other side's tests in parallel — never touch its paths | all packages (one test-writer)
+Integration tests: available — Docker Postgres is up (the baseline ran them): an item marked int gets a `*.it.test.ts` with `test/helpers/pg.ts` | not in §9 — hermetic tests only; an item that needs Postgres goes under Not covered
 Baseline: .run-plan/<NNN>/baseline.json. Final run: `checks.mjs related --plan <plan path> --files <your test files>`.
-Code under test (changed files): <changed output>
+Code under test (changed files): <changed output — this side's paths only>
 Implementer task statuses: <one line per task>
-<handoff slice output, verbatim>
 Final message: your compact report, at most 30 lines.
 ```
 
-3. `node $S/checks.mjs owns --plan <plan> --allow-tests` — a non-test file that test-writer touched
-   becomes a finding.
+   `Integration tests: available` exactly when state.json has `"it": true`.
+3. After every test-writer returned: `node $S/checks.mjs owns --plan <plan> --allow-tests` — a non-test
+   file that a test-writer touched becomes a finding.
 
-Keep: the H coverage, *Bugs found*, *Not covered*.
+Keep from each report: the H coverage, *Bugs found*, *Not covered* (two reports: merge the H rows; an
+item of both sides is covered when both sides cover their part).
 
 ## Step 4 — Fresh §9, then review ∥ verify
 
@@ -130,7 +147,7 @@ Final message: compact report, at most 30 lines.
 plan-verifier — plan <plan path> · spec <spec path from state.json>.
 Dirty before the run (not changes of this run): <dirtyAtStart | none>
 Implementer reports: <task tables + deviations>
-Test-writer report: <H coverage + bugs + not covered> | H items excluded (tests=off)
+Test-writer report(s): <H coverage + bugs + not covered, per side> | H items excluded (tests=off)
 scope.mjs HEAD (verbatim): <…>
 Fresh §9 output (checks.mjs full, verbatim): <…>
 Final message: compact report, at most 30 lines.
@@ -158,12 +175,13 @@ never choose for the user.
 2. Give each chosen finding to the task whose Owns covers its path (V rows: the task of the row; B and N:
    the failing file or the suspected cause). A finding no task owns stays open: "outside the plan's Owns
    — needs a plan change".
-3. Implementers by the groups of step 2 (parallel only for parallel groups):
+3. Implementers by the groups of step 2 (parallel only for parallel groups), each slice first:
+   `node $S/slice.mjs <plan> --tasks <ids> --agent implementer-fix<r>-<X>`.
 
 ```
 /run-plan <NNN> fix round <r> · plan <plan path> · tasks <ids>. Fix only these findings, inside these tasks' Owns:
 - <ID> · <where> · <what> · <direction or the expected behaviour>
-<slice --tasks output>
+Your slice: .run-plan/<NNN>/slices/implementer-fix<r>-<X>.md — Read it first.
 Checks: checks.mjs related --plan <plan path> --tasks <ids>. Final message, at most 30 lines: per finding fixed | not fixed (why).
 ```
 
@@ -194,10 +212,10 @@ Checks: checks.mjs related --plan <plan path> --tasks <ids>. Final message, at m
 | U-1 | T2 done | via AC-1 (H1) | PARTIAL | A2 |
 **Checks (final §9):** <checks.mjs result lines>
 **Open findings:** <ID — one line> | none
-**Not done here:** manual checks of §9: <…> · H items off (tests=off) | none
+**Not done here:** manual checks of §9: <…; the stack ones from state.json `stackChecks`> · H items off (tests=off) | none
 **INSIGHTS:** <appended lines> | nothing new
 **Next (yours):** review `git diff` → commit → fill the plan's §13 Commit column → `/pr-self-review` before the PR (security is not reviewed in this pipeline) → doc-writer → spec `Status: implemented` after the merge.
 ```
 
-One row per AC, NFR, C and U from plan-verifier's requirement rows; tasks from the implementer reports;
-tests from the test-writer report.
+One row per AC, NFR, C and U of the spec: status from plan-verifier (its non-PASS rows; every other ID
+is on its *PASS* line); tasks from the implementer reports; tests from the test-writer report(s).

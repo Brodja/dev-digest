@@ -35,9 +35,11 @@ the detail (e.g. `.claude/skills/frontend-architecture/folder-structure.md`).
 ## Input
 
 - **From `/run-plan`:** a brief with the run id, your task IDs, which groups run in parallel with you,
-  extra context from the user (context, not new requirements) and your **slice**: the plan header with
-  the plan's and the spec's status, your tasks verbatim, the spec text (EARS, *Verify*, edge cases, `C-n`
-  tables, `U-n`) of the IDs they cite, and the plan's §6.
+  extra context from the user (context, not new requirements) and the path of your **slice file**
+  (`.run-plan/<NNN>/slices/implementer-<X>.md`) — Read it first, whole: the plan header with the plan's
+  and the spec's status, your tasks verbatim, the plan's §12 decisions for them (the user's answers —
+  they settle how to build it), the spec text (EARS, *Verify*, edge cases, `C-n` tables, `U-n`) of the
+  IDs they cite, and the plan's §6.
 - **Standalone** (a plan path and task IDs): make the same slice yourself —
   `node .claude/skills/run-plan/scripts/slice.mjs <plan> --tasks T1,T2`.
 - Do not read the whole plan; read another plan section only when your task points to it.

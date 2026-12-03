@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseJsonl, normPath, relPath, commandLabel, usageOf, priceFor, costOf, parseNotifications, activeMs,
-  maxConcurrency, specIds, parseSummaryResult, reportStatus, buildSession, suggest, ledgerRow, fmtDur, fmtTok, OUTSIDE,
+  maxConcurrency, specIds, parseSummaryResult, reportStatus, flagCounts, buildSession, suggest, ledgerRow, fmtDur, fmtTok, OUTSIDE,
 } from './lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -86,6 +86,13 @@ describe('helpers', () => {
     assert.equal(reportStatus('| Status | NOT READY |'), 'NOT READY');
     assert.equal(reportStatus('BLOCKED: plan 007 is a draft'), 'BLOCKED');
     assert.equal(reportStatus(['Plan written.', 'a', 'b', 'c', 'the guard BLOCKED a call'].join('\n')), null);
+  });
+  test('flagCounts: the number after a label wins; "CRITICAL 0" is no CRITICAL (retro 006)', () => {
+    assert.deepEqual(flagCounts('**Verdict:** NON-BLOCKING — CRITICAL 0 · WARNING 3\n- **A1** WARNING · x\n- **A2** WARNING · y'), { WARNING: 3 });
+    assert.deepEqual(flagCounts('**Result:** INCOMPLETE — PASS 25 · PARTIAL 2 · MISSING 0\n| AC-13 | x | PARTIAL | e | g |'), { PARTIAL: 2 });
+    assert.deepEqual(flagCounts('**CRITICAL:** 1 · WARNING: 0'), { CRITICAL: 1 });
+    assert.deepEqual(flagCounts('A1 CRITICAL x\nA2 WARNING y\nA3 WARNING z'), { CRITICAL: 1, WARNING: 2 }, 'no label: bare mentions');
+    assert.deepEqual(flagCounts('PARTIAL 2026-12-03 run'), { PARTIAL: 1 }, 'a date is not a count');
   });
   test('active time skips idle gaps; concurrency counts overlapping intervals', () => {
     assert.equal(activeMs([0, 60_000, 60_000 + 10 * 60_000, 60_000 + 10 * 60_000 + 1000]), 61_000);

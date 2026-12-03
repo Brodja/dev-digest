@@ -6,8 +6,10 @@
 // Checks: plan Status approved; the spec from its header exists, is approved, has no open
 // [NEEDS CLARIFICATION] and the same Spec ID; every task has Owns; multi-agent groups have disjoint Owns
 // and no cross-group dependency (else the run is sequential, with the reason); the working tree is clean
-// apart from the plan and the spec. On OK writes .run-plan/<NNN>/state.json (start SHA, run groups,
-// packages, integration flag, files dirty at start).
+// apart from the plan and the spec. Shows the §9 checks that need the running stack on their own line
+// (the user may start it before the run) and how §10 splits between test-writers. On OK writes
+// .run-plan/<NNN>/state.json (start SHA, run groups, packages, integration flag, stack checks, §10 items
+// per test-writer side, files dirty at start).
 // Exit 0 = OK · 1 = BLOCKED · 2 = needs the user's decision (dirty tree) or a usage error.
 import path from 'node:path';
 import { preflightReport, formatPreflight } from './plan.mjs';
@@ -49,6 +51,8 @@ if (report.result === 'OK') {
     packages: report.packages,
     it: report.it,
     manualChecks: report.manual,
+    stackChecks: report.stack,
+    testSides: report.testSides,
     dirtyAtStart: allDirty,
   });
   stateNote = `state ${path.relative(ROOT, file).split(path.sep).join('/')} (start ${startSha.slice(0, 7)})`;

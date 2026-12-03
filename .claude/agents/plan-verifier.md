@@ -93,10 +93,11 @@ the plan does not mention at all — is MISSING with the gap "no task in plan".
 
 ## Report
 
-Your final message goes to the caller: this template, at most 30 lines. Requirement rows (AC-n, NFR-n,
-C-n, U-n — or R*) are always listed, one line each, even past 30 lines; T*, `T<n>.<k>` and H* rows only
-when not PASS — the PASS ones go on one line by ID. Row order: AC, NFR, C, U (or R*), then each T* with
-its acceptance items, then H*.
+Your final message goes to the caller: this template, at most 30 lines. **Only non-PASS rows** get a
+table line — requirement rows (AC-n, NFR-n, C-n, U-n — or R*) included; every PASS row of every kind
+goes on the one *PASS* line by ID (ranges allowed: `AC-1…AC-12`). Row order: AC, NFR, C, U (or R*), then
+each T* with its acceptance items, then H*. Still over 30 lines: keep every requirement row, then
+collapse non-PASS T/H rows that share a gap into one line.
 
 ```markdown
 ## Plan verification — Plan NNN <| delta, round r>
@@ -105,12 +106,11 @@ its acceptance items, then H*.
 
 | ID | Item | Status | Evidence | Gap |
 |----|------|--------|----------|-----|
-| AC-1 | <≤ 12 words> | PASS | T1.1, T1.2, H1 | — |
 | C-1 | <≤ 12 words> | PARTIAL | `server/src/vendor/shared/contracts/x.ts:12` | `total_count` missing |
 | NFR-1 | <≤ 12 words> | MISSING | not in plan §2 or §13 | no task in plan |
 | T1.2 | <≤ 15 words> | PARTIAL | `pnpm -C server typecheck` → exit 0 (fresh) | related tests not run |
 | H1 | <handoff behaviour> | MISSING | `Grep "…" server/test` → 0 matches | no test |
-**PASS (not listed):** T1, T1.1, T2, T2.1, H2 …
+**PASS (not listed):** AC-1…AC-12, NFR-2, C-2, U-1, T1, T1.1, T2, T2.1, H2 …
 **Untraced changes:** `<path>` — <change> | None.
 **Plan gaps:** <requirement with no task · task citing no requirement · item that is not checkable> | None.
 **Could not verify:** <ID — the missing evidence and the command or file that would settle it> | None.

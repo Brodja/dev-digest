@@ -71,7 +71,8 @@ and its children's — are only in its own transcript (or, as one total, in the 
   failed (`is_error` or `N failed` / `N errors` / `NEW N` with N > 0) / all such calls; *Report* = the
   agent's final report — its last text message or, for a background agent, the `message` of its
   `SubagentHandback` call: the status word (from a `Status` / `Result` / `Verdict` line, else BLOCKED in
-  its first 3 lines), its lines (`!` over 30) and counts of BLOCKED, PARTIAL, MISSING, CRITICAL, WARNING.
+  its first 3 lines), its lines (`!` over 30) and counts of BLOCKED, PARTIAL, MISSING, CRITICAL, WARNING —
+  the number after the word when the report labels one (`CRITICAL 0 · WARNING 3`), else the bare mentions.
 - **Repeated brief lines:** brief lines are trimmed, whitespace-collapsed and hashed; lines of ≥ 40
   characters found in two or more briefs are repeats, tokens ≈ characters / 4 for every copy after the
   first. Only hashes are kept — the text never leaves `analyzeTranscript`.
@@ -118,7 +119,8 @@ Worth adding when the ledger has a few rows:
 - Default mode has no split and no cost; the main session's tokens only come from `deep`.
 - Durations of background agents include time they spent waiting on their own children.
 - Check detection is by command text; a check run through a script with another name is not counted.
-- Keyword counts in final reports are counts, not verdicts: a report that says "no CRITICAL" counts 1.
+- Keyword counts in final reports are counts, not verdicts: without a labelled number, a report that says
+  "no CRITICAL" counts 1 (a labelled `CRITICAL 0` counts 0 since 2026-12-03, retro of /run-plan 006).
 
 ## Tests
 

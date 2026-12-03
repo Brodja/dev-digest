@@ -146,7 +146,9 @@ Main thread: `AskUserQuestion`. Subagent: return *Questions for the user* (templ
   client hooks → UI and strings. Tests are not implementer tasks — list them under §10 *Handoff* for
   `test-writer`, one item per AC, per NFR and per contract `C-n`, from the spec's *Verify* hint (an NFR
   may be checked by a command instead of a test; a `C-n` item compares the contract with the spec's table
-  field by field; a `U-n` is covered by the item of the AC it names).
+  field by field; a `U-n` is covered by the item of the AC it names). Name the level in every item:
+  `/run-plan` gives an integration-only item to the server test-writer and any other item to the side(s)
+  — server, client — of the tasks citing its IDs.
 - **Mode:** multi-agent → group tasks by implementer (`Implementer A`, `B`, …), groups with disjoint
   *Owns*; single-agent → one ordered list, no groups.
 - **Skills per task:** route by `.claude/skills/pr-self-review/routing.md` §2 (surface → skills, extra
@@ -158,6 +160,13 @@ Main thread: `AskUserQuestion`. Subagent: return *Questions for the user* (templ
   These package-wide commands go in **§9**: `/run-plan` runs them once, after test-writer. A task's
   *Verify* lists only its specific checks (a named test file, a script, `db:generate`); the implementer
   always runs the package typecheck and the related tests through `run-plan/scripts/checks.mjs`.
+- **Checks that need the running stack** — a `curl` to the API, a browser check, an e2e flow
+  (`bash scripts/e2e.sh`, `npm --prefix e2e run e2e:hermetic`, a `*.flow.json`): never in a task's
+  *Verify* or *Acceptance* (no agent in `/run-plan` has the stack up — in plan 006 they ended as PARTIAL
+  rows). Put each in **§9** as its own line `- manual (stack): <check> — <command>`; `/run-plan`
+  preflight lists them on a separate line so the user can start the stack (`./scripts/dev.sh`, Docker)
+  before the run, and the summary hands them to the user. The task's *Acceptance* keeps a check an agent
+  can run (a unit test, a typecheck), and §13 names the manual check next to it.
 
 | Package | Commands |
 |---------|----------|
@@ -216,7 +225,8 @@ Spec: SPEC-YYYY-MM-DD-<slug> · Path: [<path>](<relative path>) · Spec status a
 - **Verify:** `<exact task-specific commands: a named test file, a script, db:generate>` — not the package-wide suites (§9)
 
 ## 9. Verification
-<per-package commands, known baseline failures from INSIGHTS, manual check in the browser if UI changed>
+<per-package commands, known baseline failures from INSIGHTS>
+- manual (stack): <browser check if UI changed, curl, e2e flow — one line each> — `<command>`
 
 ## 10. Handoff
 - test-writer: **H1** → AC-1 — <unit | integration | e2e | manual> — <what the test asserts>; one H item per AC, NFR and C-n (a C-n item compares the contract with the table field by field; a U-n is tested through its AC's item)
@@ -281,6 +291,7 @@ The user's answers, quoted as given.
   every U a task and its AC's H item; §13 has one row per AC, NFR, C and U; struck-out IDs are left out.
 - The mode is recorded; in multi-agent mode the groups have disjoint *Owns*.
 - At most 6 tasks and about 15 KB; every task has Owns, Skills, Acceptance and Verify.
+- No task's Verify or Acceptance needs the running stack; those checks are `manual (stack)` lines in §9.
 - No task edits a do-not-touch path; schema changes go through `db:generate`.
 - No product code in the plan; every repo fact has a `path:line`.
 - `Status: draft`; the reply is the short summary, not the plan.
