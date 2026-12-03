@@ -140,7 +140,7 @@ Your final message goes to the caller; keep to this template.
 ### Tests
 | Test (file › name) | Level | Covers | Would fail if | Bite check |
 |--------------------|-------|--------|---------------|------------|
-| `server/test/x.test.ts` › "returns 404 for …" | unit | H2 · R3 | `server/src/modules/x/service.ts:42` stops throwing NotFoundError | flip: red ✓ |
+| `server/test/x.test.ts` › "returns 404 for …" | unit | H2 · AC-3 | `server/src/modules/x/service.ts:42` stops throwing NotFoundError | flip: red ✓ |
 
 ### Runs
 | Package | Command | Baseline | After | NEW failures |

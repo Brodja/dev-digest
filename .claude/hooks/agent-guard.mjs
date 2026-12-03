@@ -5,11 +5,14 @@
 //   node "$CLAUDE_PROJECT_DIR/.claude/hooks/agent-guard.mjs" <role> || exit 2
 //
 // Roles (agent files that wire them):
-//   planner      planner.md       Write/Edit only docs/plans/*.md; Agent only `researcher`
+//   implementation-planner  implementation-planner.md  Write/Edit only docs/plans/*.md; Agent only `researcher`
 //   implementer  implementer.md   no do-not-touch paths; no history-changing git, no `docker compose down -v`
 //   test-writer  test-writer.md   Write/Edit only test paths; Bash with the implementer's denylist
 //   doc-writer   doc-writer.md    Write/Edit only Markdown under docs/ and <pkg>/docs/ (not docs/plans/,
 //                                 docs/agent-prompts/, docs/agent-skills/); no Bash
+//   spec-creator spec-creator.md  Write/Edit only specs/**/*.md and <pkg>/specs/**/*.md (server, client,
+//                                 reviewer-core, mcp-server); Agent only `researcher`; no Bash; MCP only
+//                                 the read-only devdigest tools
 //   readonly     architecture-reviewer.md, plan-verifier.md — every routed tool is blocked (second layer
 //                behind their `tools: Read, Glob, Grep` allowlist)
 //
@@ -90,19 +93,19 @@ function denyShared({ rel, lc }) {
   if (GENERATED.test(lc)) block(`'${rel}' is generated output`);
 }
 
-// ---------------------------------------------------------------------------------------------- planner
+// ------------------------------------------------------------------------------- implementation-planner
 
-function guardPlanner() {
+function guardImplementationPlanner() {
   if (FILE_TOOLS.has(tool)) {
     const { abs, rel, lc, inside } = target();
     if (!inside || !/^docs\/plans\/[^\0]+\.md$/.test(lc)) {
-      block(`planner may write only docs/plans/*.md — refused ${tool} of '${inside ? rel : abs}'`);
+      block(`implementation-planner may write only docs/plans/*.md — refused ${tool} of '${inside ? rel : abs}'`);
     }
     return allow();
   }
   if (tool === "Agent" || tool === "Task") {
     const type = input.subagent_type ?? "general-purpose (default)";
-    if (type !== "researcher") block(`planner may delegate only to 'researcher' — refused '${type}'`);
+    if (type !== "researcher") block(`implementation-planner may delegate only to 'researcher' — refused '${type}'`);
     return allow();
   }
   return allow();
@@ -191,7 +194,7 @@ function guardDocWriterFile() {
   const { abs, rel, lc, inside } = target();
   if (!inside) block(`${tool} outside the project is out of scope — '${abs}'`);
   if (DOC_DENY.test(lc)) {
-    block(`'${rel}' is not doc-writer's: docs/plans/ belongs to the planner, docs/agent-prompts/ and docs/agent-skills/ mirror DB content — report the needed change instead`);
+    block(`'${rel}' is not doc-writer's: docs/plans/ belongs to the implementation-planner, docs/agent-prompts/ and docs/agent-skills/ mirror DB content — report the needed change instead`);
   }
   if (!DOC_PATHS.some((re) => re.test(rel))) {
     block(`doc-writer may write only Markdown under docs/ and <package>/docs/ — refused '${rel}'`);
@@ -199,11 +202,48 @@ function guardDocWriterFile() {
   return allow();
 }
 
+// ----------------------------------------------------------------------------------------- spec-creator
+
+const SPEC_PATHS = [/^specs\/(.+\/)?[^/]+\.md$/, /^(server|client|reviewer-core|mcp-server)\/specs\/(.+\/)?[^/]+\.md$/];
+// Read-only tools of the devdigest MCP server (readOnlyHint: true); run_agent_on_pr starts a paid review.
+const SPEC_MCP_READ = new Set([
+  "mcp__devdigest__list_agents",
+  "mcp__devdigest__get_findings",
+  "mcp__devdigest__get_conventions",
+  "mcp__devdigest__get_blast_radius",
+]);
+
+function guardSpecCreator() {
+  if (FILE_TOOLS.has(tool)) {
+    const t = target();
+    const { abs, rel, inside } = t;
+    if (!inside) block(`${tool} outside the project is out of scope — '${abs}'`);
+    denyShared(t);
+    if (!SPEC_PATHS.some((re) => re.test(rel))) {
+      block(
+        `spec-creator may write only Markdown specs: specs/**/*.md (cross-package) and ` +
+          `<server|client|reviewer-core|mcp-server>/specs/**/*.md — refused '${rel}'. Report the need instead`,
+      );
+    }
+    return allow();
+  }
+  if (tool === "Agent" || tool === "Task") {
+    const type = input.subagent_type ?? "general-purpose (default)";
+    if (type !== "researcher") block(`spec-creator may delegate only to 'researcher' — refused '${type}'`);
+    return allow();
+  }
+  if (tool === "Bash") block(`'Bash' is not available to spec-creator — it reads the system read-only`);
+  if (tool.startsWith("mcp__") && !SPEC_MCP_READ.has(tool)) {
+    block(`'${tool}' is not available to spec-creator — only the read-only devdigest tools (${[...SPEC_MCP_READ].join(", ")})`);
+  }
+  return allow();
+}
+
 // ----------------------------------------------------------------------------------------------- main
 
 switch (role) {
-  case "planner":
-    guardPlanner();
+  case "implementation-planner":
+    guardImplementationPlanner();
     break;
   case "implementer":
     if (FILE_TOOLS.has(tool)) guardImplementerFile();
@@ -219,9 +259,12 @@ switch (role) {
     if (FILE_TOOLS.has(tool)) guardDocWriterFile();
     else block(`'${tool}' is not available to doc-writer — it writes Markdown only`);
     break;
+  case "spec-creator":
+    guardSpecCreator();
+    break;
   case "readonly":
     block(`'${tool}' is not available to a read-only agent`);
     break;
   default:
-    block(`unknown role '${role}' — expected planner, implementer, test-writer, doc-writer or readonly`);
+    block(`unknown role '${role}' — expected implementation-planner, implementer, test-writer, doc-writer, spec-creator or readonly`);
 }

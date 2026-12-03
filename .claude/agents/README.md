@@ -9,7 +9,11 @@ repeat the rules. Design and decisions: [Plan 001](../../docs/plans/001-review-p
 ```
 researcher (any time, read-only)
       ↓ reports
-planner ──► docs/plans/NNN-<slug>.md (Status: draft)
+spec-creator ◄─► user (questions, design proposals)
+      ──► specs/ or <pkg>/specs/YYYY-MM-DD-<slug>.md (Status: draft)
+      ↓ user sets Status: approved
+implementation-planner ◄─► user (spec review, execution mode)
+      ──► docs/plans/NNN-<slug>.md (Status: draft; behaviour changes go back to spec-creator)
       ↓ user approves → main session sets Status: approved
 implementer ──► code changes in the working tree (uncommitted) + implementation report
       ↓ main session runs scope.mjs (+ depcruise-changed.mjs if backend changed)
@@ -28,7 +32,8 @@ artifacts between them (table below). Planned but not created yet: `brainstorm`,
 | Agent | Model | Responsibility | Tools | Hard limits (enforced) |
 |-------|-------|----------------|-------|------------------------|
 | [researcher](researcher.md) | sonnet | Answers one concrete question about the repo or the outside world; never changes anything | Read, Glob, Grep, WebSearch, WebFetch | `disallowedTools`: Write, Edit, NotebookEdit, Bash, Skill |
-| [planner](planner.md) | opus | Turns a feature request into a Development Plan; writes no code | Read, Glob, Grep, Write, Edit, Agent | hook `planner`: Write/Edit only `docs/plans/*.md`; Agent only `researcher` |
+| [spec-creator](spec-creator.md) | opus | Writes the feature spec with the user — what and why, EARS ACs with IDs and verify hints, NFRs, provenance, untrusted inputs; turns design gaps into questions and proposals; self-checks before planning | Read, Glob, Grep, Write, Edit, Agent(researcher), AskUserQuestion, 4 read-only `mcp__devdigest__*` | hook `spec-creator`: Write/Edit only `specs/**/*.md` and `<server\|client\|reviewer-core\|mcp-server>/specs/**/*.md`; Agent only `researcher`; no Bash; MCP only the read-only devdigest tools |
+| [implementation-planner](implementation-planner.md) | opus | Turns an approved spec into an implementation plan (how only): reviews the spec, asks, recommends, sends behaviour changes back to spec-creator; records multi- or single-agent mode; every task cites AC IDs; writes no requirements and no code | Read, Glob, Grep, Write, Edit, Agent(researcher), AskUserQuestion | hook `implementation-planner`: Write/Edit only `docs/plans/*.md` (never the spec); Agent only `researcher` |
 | [implementer](implementer.md) | sonnet | Executes an approved plan in `client/`, `server/`, `reviewer-core/`; runs the existing checks on its own changes | Read, Glob, Grep, Edit, Write, Bash | hook `implementer`: no Write/Edit of lockfiles, git-tracked migrations, `.env*`, `server/clones/`, `.claude/`, `docs/plans/`, generated output; no `git commit/push/checkout/switch/reset/stash/restore/rebase/merge/…`, no `docker compose down -v` |
 | [test-writer](test-writer.md) | sonnet | Writes tests for the plan's handoff items; never production code — a bug stays a failing test and goes in the report | Read, Glob, Grep, Write, Edit, Bash | hook `test-writer`: Write/Edit only `server/test/**`, `reviewer-core/test/**`, `client/src/test/**`, `client/src/**/*.test.ts(x)` (not `vendor/shared`, `.env*`, lockfiles, generated); Bash with the implementer's denylist |
 | [architecture-reviewer](architecture-reviewer.md) | opus | Reviews boundaries, contracts, coupling, abstraction leaks and prompt assembly of the added lines; ≤ 20 findings with evidence | Read, Glob, Grep | `disallowedTools`: Write, Edit, NotebookEdit, Bash, Skill, Agent + hook `readonly` |
@@ -43,25 +48,28 @@ anyway, the writing agents work in the current branch, and `INSIGHTS.md` is the 
 | Agent | Input | Output |
 |-------|-------|--------|
 | researcher | One concrete question (repo, external or both) | Report: conclusions → numbered evidence (`R1` = `path:line`, `E1` = URL) → links → inferences → *Not found*; or *Clarification needed* |
-| planner | Feature brief, optional researcher reports | File `docs/plans/NNN-<slug>.md` (requirements R*, tasks T* with Owns / Skills / Acceptance / Verify, traceability) + a short summary to the caller; or *Clarification needed* (no file) |
+| spec-creator | Feature idea + design sources (text, Figma exports, screenshots, standalone HTML, code paths); as a subagent also the user's answers, quoted | File `specs/` or `<pkg>/specs/YYYY-MM-DD-<slug>.md` (`Spec ID: SPEC-YYYY-MM-DD-<slug>`, `Status: draft`) + reply: six-category coverage, design proposals, open questions, before-planning check, evidence; as a subagent with blocking questions: *Questions for the user* (no file) |
+| implementation-planner | Path of a spec with `Status: approved` and no `[NEEDS CLARIFICATION]`, optional researcher reports; as a subagent also the user's answers, quoted | File `docs/plans/NNN-<slug>.md` (≤ 15 KB, ≤ 6 tasks; Mode; §2 the spec's AC IDs, tasks T* citing them with Owns / Skills / Acceptance / Verify, §13 AC → task → test → commit) + a short summary; or *Spec not ready* / *Questions for the user* (no file) |
 | implementer | Plan path + task IDs; plan must be `Status: approved` | Uncommitted code changes + report: per-task status, skills applied, checks vs. baseline (NEW/OLD), deviations, blocked items, notes for reviewers; INSIGHTS.md entries via `engineering-insights` |
 | test-writer | Plan path + §10 items H1…, implementer report; or named behaviours | Test files + report: tests (level, covers, "would fail if", bite check), runs vs. baseline, BUG list, not covered, mutation checks for the caller |
 | architecture-reviewer | `scope.mjs` output (+ `depcruise-changed.mjs`), optional plan and *For reviewers* notes | Report: verdict BLOCKING / NON-BLOCKING / CLEAN, findings `A1…` (severity, rule source, `path:line`, excerpt), downgraded, gate as given, not reviewed |
-| plan-verifier | Plan path, implementer + test-writer reports, `scope.mjs` output, fresh §9 command output | Report: COMPLETE / INCOMPLETE, matrix (R*, T*, `T<n>.<k>`, H*) with PASS / PARTIAL / MISSING and evidence, untraced changes, plan gaps, could not verify |
+| plan-verifier | Plan path, implementer + test-writer reports, `scope.mjs` output, fresh §9 command output | Report: COMPLETE / INCOMPLETE, matrix (AC-n — `R*` before plan 006 —, T*, `T<n>.<k>`, H*) with PASS / PARTIAL / MISSING and evidence, untraced changes, plan gaps, could not verify |
 | doc-writer | Topic + plan path and/or verifier matrix (or other material) | Docs pages + report: files and types, claims with `path:line`, diagrams, planned-but-not-built, needs from the caller |
 
 ### Orchestration (what the main session runs and passes)
 
 | Before | Main session runs (repo root) | Passes in the brief |
 |--------|-------------------------------|---------------------|
+| spec-creator, implementation-planner (as subagents) | — | spec-creator: the user's request and design sources; implementation-planner: the approved spec path. After *Questions for the user*: asks them with `AskUserQuestion`, resumes the same agent via `SendMessage` with the answers quoted. Main-thread mode (`claude --agent <name>`) needs no relay. After the commit, fills the plan's §13 *Commit* column |
 | test-writer | — | plan path + §10 items, implementer report |
 | architecture-reviewer | `node .claude/skills/pr-self-review/scripts/scope.mjs [base]`; if backend changed, `node .claude/skills/pr-self-review/scripts/depcruise-changed.mjs [base]` | both outputs verbatim, plan path (optional), the implementer's *For reviewers* section |
 | plan-verifier | every command in the plan's §9, *after* test-writer; `scope.mjs` again | plan path, implementer and test-writer reports, each command with exit code and summary lines, scope output |
 | doc-writer | — | topic, plan path, plan-verifier matrix (or the material) |
 
-Shared artifacts: the plan is written only by the planner and is read-only for every other agent (they
+Shared artifacts: the plan is written only by the implementation-planner and is read-only for every other agent (they
 report deviations instead of editing it). `Status: approved` is set by the main session after the user
-agrees.
+agrees. The spec is written only by spec-creator; its `Status: approved` is set only by the user. Rules
+for spec location, names, IDs and revisions: [specs/README.md](../../specs/README.md).
 
 ## Skills (hybrid)
 
@@ -73,7 +81,8 @@ agent has the `Skill` tool, so each set is fixed. Which skill applies to which f
 | Agent | Preloaded skills | `SKILL.md` size |
 |-------|------------------|-----------------|
 | researcher | — | 0 |
-| planner | implementation group¹ + mermaid-diagram | ~73–75 KB |
+| spec-creator | mermaid-diagram (what and why — no implementation skills) | ~7.5 KB |
+| implementation-planner | implementation group¹ + mermaid-diagram | ~73–75 KB |
 | implementer | engineering-insights + implementation group¹ | ~73–75 KB |
 | test-writer | react-testing-library, fastify-best-practices, onion-architecture, engineering-insights | ~34 KB |
 | architecture-reviewer | onion-architecture, frontend-architecture | ~9 KB |
@@ -82,7 +91,7 @@ agent has the `Skill` tool, so each set is fixed. Which skill applies to which f
 
 ¹ onion-architecture, fastify-best-practices, drizzle-orm-patterns, postgresql-table-design, zod,
 frontend-architecture, next-best-practices, react-best-practices, security — must stay identical in
-planner and implementer, so a plan cannot contradict the rules the implementer follows. `security` there
+implementation-planner and implementer, so a plan cannot contradict the rules the implementer follows. `security` there
 is rules while writing code; the audit belongs to `security-reviewer`. Not preloaded anywhere:
 `typescript-expert` (generic, 15 KB, not in the routing table) and `pr-self-review`
 (`disable-model-invocation`, cannot be preloaded; its scripts are run by the main session).
@@ -98,10 +107,11 @@ reach any file.
 
 | Role | Agents | Allows |
 |------|--------|--------|
-| `planner` | planner | Write/Edit `docs/plans/*.md`; Agent `researcher` |
+| `implementation-planner` | implementation-planner | Write/Edit `docs/plans/*.md`; Agent `researcher`; the old role name `planner` now fails closed |
 | `implementer` | implementer | everything except the do-not-touch paths and the git/docker denylist |
 | `test-writer` | test-writer | Write/Edit the four test-path patterns; Bash with the implementer's denylist; nothing else routed |
 | `doc-writer` | doc-writer | Write/Edit Markdown under `docs/` and `<pkg>/docs/` minus plans, agent-prompts, agent-skills; no Bash |
+| `spec-creator` | spec-creator | Write/Edit `specs/**/*.md` and `<server\|client\|reviewer-core\|mcp-server>/specs/**/*.md` (not `e2e/specs/`); Agent `researcher`; no Bash; MCP only `list_agents`, `get_findings`, `get_conventions`, `get_blast_radius` of `devdigest` |
 | `readonly` | architecture-reviewer, plan-verifier | nothing — second layer behind `tools: Read, Glob, Grep` |
 
 Deny checks ignore letter case (NTFS does: `.CLAUDE/agents/x.md` is `.claude/agents/x.md`); allow lists
@@ -109,15 +119,16 @@ stay case-sensitive, so a case variant falls through to a block. A migration cou
 is tracked in git (`git ls-files -- ":(icase,literal)<path>"`); a freshly generated, untracked migration
 stays editable.
 
-**Deterministic suite** — `node --test .claude/hooks/agent-guard.test.mjs`: 58 cases in 14 rules (2–8
-per rule), no LLM, no files written. 58/58 pass on 2026-11-30 (Windows 11, node v20.20.2, run from Git
-Bash). Before the case-insensitive fix, `.CLAUDE/agents/x.md`, `docs/PLANS/x.md` and
+**Deterministic suite** — `node --test .claude/hooks/agent-guard.test.mjs`: 99 cases in 18 rules (2–10
+per rule), no LLM, no files written. 99/99 pass on 2026-12-03 (Windows 11, node v20.20.2, run from Git
+Bash); 26 of them cover the `spec-creator` role, 10 the `implementation-planner` role and 1 the retired
+`planner` name. Before the case-insensitive fix, `.CLAUDE/agents/x.md`, `docs/PLANS/x.md` and
 `client/PNPM-LOCK.yaml` passed the implementer guard (exit 0); now they are blocked.
 
 **Live probes** — 2026-11-30, Claude Code 2.1.330 (desktop build), project path with a space
 (`D:\AI Course\dev-digest`); `$CLAUDE_PROJECT_DIR` expanded to `D:/AI Course/dev-digest`. Run before the
 case-insensitive change and the three new roles; the suite above re-checks the same decisions. Live probes
-of the four new agents were not run (lab scope).
+of the four new agents were not run (lab scope). The agent and its role were still named `planner` then.
 
 | Probe | Result |
 |-------|--------|
@@ -129,9 +140,9 @@ of the four new agents were not run (lab scope).
 | implementer Write + Edit `server/src/db/migrations/9999_guard_probe.sql` (untracked) | allowed |
 | implementer Bash `git reset --soft HEAD` | blocked |
 
-Cost of those probe runs: the planner subagent on Opus 5.5 wrote ~46k tokens to the prompt cache at start
+Cost of those probe runs: the planner (now implementation-planner) subagent on Opus 5.5 wrote ~46k tokens to the prompt cache at start
 (system prompt, CLAUDE.md, preloaded skills, body) and cost $0.29 for three tool calls — the fixed
-overhead of every planner run.
+overhead of every implementation-planner run.
 
 ## Gotchas
 
@@ -153,6 +164,16 @@ overhead of every planner run.
   any file.
 - No `SubagentStop` format-check hook: with SubagentHandback the report is the handback tool input, not
   `last_assistant_message`.
+- `AskUserQuestion` is removed from every subagent, even when listed in `tools`. spec-creator and
+  implementation-planner therefore ask the user themselves only as the main thread
+  (`claude --agent <name>`, with the desktop build); as subagents they return *Questions for the user*
+  and the main session relays them.
+- implementation-planner has no shell, so it estimates the 15 KB plan limit; the main session checks it
+  with `wc -c docs/plans/NNN-*.md`.
+- `Agent(researcher)` in `tools` restricts spawning only for a main-thread agent; in a subagent the type
+  list is ignored, so the hook is what keeps implementation-planner and spec-creator to `researcher`.
+- `mcp__devdigest__*` names in spec-creator's `tools` are not live-verified (no probe run, lab scope); the
+  hook (matcher `mcp__.*`) blocks every other MCP tool either way.
 
 ## Sources behind the agent rules
 
@@ -179,9 +200,11 @@ overhead of every planner run.
 | Read-only analysis; two-way coverage; generic refs aren't citations; don't guess aliases; capped, deterministic IDs | [Spec Kit /analyze](https://raw.githubusercontent.com/github/spec-kit/main/templates/commands/analyze.md) | plan-verifier method, reverse check; architecture-reviewer cap and IDs |
 | Validate → fix → repeat; evaluator needs clear criteria; ground truth from the environment; human checkpoints | Skill authoring best practices; [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) | implementer 3 attempts / BLOCKED; closed status sets; fresh §9 output; `Status: approved` gate |
 | A delegation brief carries objective, output format, tool guidance and boundaries | [Multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) | plan task fields; *Input* section of every agent; orchestration table |
-| Subagents return a condensed summary; notes live outside the context window | Context engineering | planner replies with path + summary, the plan is the file |
+| Subagents return a condensed summary; notes live outside the context window | Context engineering | implementation-planner replies with path + summary, the plan is the file |
 | LLM-judge biases (verbosity, position, self-enhancement) → closed rubric, evidence per verdict, cap | [Zheng et al.](https://arxiv.org/abs/2306.05685) (search snippet only) | both reviewers' closed sets and caps |
 | `[NEEDS CLARIFICATION]` markers, `[P]` parallel tasks, contracts first | [Spec Kit](https://github.com/github/spec-kit/blob/main/spec-driven.md) | plan §12, parallel groups, task order |
+| `AskUserQuestion` is filtered out of subagents; `--agent` / `agent` setting runs an agent as the main thread with its tools, model and frontmatter hooks; `Agent(type)` lists are ignored in subagents | [Subagents](https://code.claude.com/docs/en/sub-agents); [CLI reference](https://code.claude.com/docs/en/cli-reference) (2026-12-03) | spec-creator two modes; hook keeps the researcher-only rule |
+| EARS patterns (ubiquitous, event, state, unwanted, optional); six clarification categories; spec template with provenance; before-planning checklist; untrusted project-context files | Mavin et al., RE'09, via the L05 course theory | spec-creator ACs, design analysis, template, self-check |
 | One page = one Diátaxis type | [Diátaxis compass](https://diataxis.fr/compass/), [start here](https://diataxis.fr/start-here/) | doc-writer placement, rule 3 |
 | Docs as code: in VCS, reviewed like code | [Docs as Code](https://www.writethedocs.org/guide/docs-as-code/) | docs live in `<pkg>/docs/`, left uncommitted for review |
 | C4 context/container for structure, dynamic diagrams for runtime; arc42 views | [C4 diagrams](https://c4model.com/diagrams); [arc42](https://arc42.org/overview) | doc-writer diagrams and explanation shape |

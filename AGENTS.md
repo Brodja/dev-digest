@@ -58,5 +58,6 @@ Postgres only: `docker compose up -d` from the repo root.
 
 - [README.md](README.md) — architecture, quick start, roadmap · [TESTING.md](TESTING.md) — test strategy, CI map.
 - [docs/agent-prompts/](docs/agent-prompts/README.md) — reviewer agent prompts and their conventions.
-- Every package has `AGENTS.md` (its `CLAUDE.md` is a one-line `@AGENTS.md` import, so it loads when you work there; edit `AGENTS.md`), `README.md`, `docs/`, `INSIGHTS.md`; client, server and reviewer-core also have `specs/`.
+- Every package has `AGENTS.md` (its `CLAUDE.md` is a one-line `@AGENTS.md` import, so it loads when you work there; edit `AGENTS.md`), `README.md`, `docs/`, `INSIGHTS.md`; client, server, reviewer-core and mcp-server also have `specs/` (one-package feature specs).
+- [specs/](specs/README.md) — cross-package feature specs and the rules for every spec (name, ID, status); written by the `spec-creator` agent.
 - Before working in a package, read its `INSIGHTS.md`.

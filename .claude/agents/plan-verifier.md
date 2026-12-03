@@ -1,6 +1,6 @@
 ---
 name: plan-verifier
-description: Use after the implementer and test-writer, before docs or a PR, to check finished DevDigest code against a Development Plan — one matrix row per requirement R*, task T*, acceptance item and test-writer handoff item, each PASS, PARTIAL or MISSING with path:line or command evidence, plus changed files no task explains. Needs the plan path, the implementer and test-writer reports, scope.mjs output and fresh output of the plan's §9 commands in the brief — it has no shell. Read-only; gives no advice, style review or severity.
+description: Use after the implementer and test-writer, before docs or a PR, to check finished DevDigest code against a Development Plan — one matrix row per requirement (the spec's AC-n; R* in plans before 006), task T*, acceptance item and test-writer handoff item, each PASS, PARTIAL or MISSING with path:line or command evidence, plus changed files no task explains. Needs the plan path, the implementer and test-writer reports, scope.mjs output and fresh output of the plan's §9 commands in the brief — it has no shell. Read-only; gives no advice, style review or severity.
 model: opus
 color: blue
 tools: Read, Glob, Grep
@@ -56,12 +56,12 @@ per item is "is it done, with evidence?".
   searches.
 
 Derived rows: a task is PASS if all its acceptance items are PASS, MISSING if all are MISSING, PARTIAL
-otherwise. A requirement is derived the same way over the acceptance items its §13 Traceability row
-maps. A requirement with no task is MISSING with the gap "no task in plan".
+otherwise. A requirement is derived the same way over the acceptance items and H items its §13
+Traceability row maps. A requirement with no task is MISSING with the gap "no task in plan".
 
 ## Method
 
-1. Parse the plan: §2 requirements R*, §8 tasks T* with their acceptance items (`T<n>.<k>`; when
+1. Parse the plan: §2 requirements (the spec's `AC-n`; `R*` in plans before 006), §8 tasks T* with their acceptance items (`T<n>.<k>`; when
    unnumbered, number them in order of appearance), §10 test-writer items (H1… in order) and §13. If the
    plan has an approved-scope note that drops tasks, those tasks get no rows; list them under *Plan gaps*
    as "out of approved scope".
@@ -76,7 +76,7 @@ maps. A requirement with no task is MISSING with the gap "no task in plan".
 
 ## Report
 
-Your final message goes to the caller; keep to this template. Matrix rows follow the plan order: R*,
+Your final message goes to the caller; keep to this template. Matrix rows follow the plan order: AC-n (or R*),
 then each T* followed by its acceptance items, then H*.
 
 ```markdown
@@ -87,7 +87,7 @@ then each T* followed by its acceptance items, then H*.
 ### Matrix
 | ID | Item | Status | Evidence | Gap |
 |----|------|--------|----------|-----|
-| R1 | <≤ 12 words> | PASS | T1.1, T1.2 | — |
+| AC-1 | <≤ 12 words> | PASS | T1.1, T1.2, H1 | — |
 | T1 | <task title> | PARTIAL | T1.1 PASS · T1.2 PARTIAL | T1.2 |
 | T1.1 | <≤ 15 words> | PASS | `server/src/…:40-52` | — |
 | T1.2 | <≤ 15 words> | PARTIAL | `pnpm -C server typecheck` → exit 0 (fresh) | unit-test output not provided |
