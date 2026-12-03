@@ -1,0 +1,18 @@
+{
+  "packages": {
+    "server": {
+      "typecheck": {
+        "exit": 0,
+        "summary": "0 errors",
+        "keys": []
+      },
+      "vitest": {
+        "exit": 1,
+        "summary": "1 failed",
+        "keys": [
+          "test/old.test.ts › old › fails"
+        ]
+      }
+    }
+  }
+}

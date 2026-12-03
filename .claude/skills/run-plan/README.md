@@ -21,6 +21,9 @@ subagents. The procedure is [SKILL.md](SKILL.md); the agents are in
 
 Scripts reused from other skills: `pr-self-review/scripts/scope.mjs` and `depcruise-changed.mjs` (called
 with `HEAD`: the uncommitted change set of the run), `engineering-insights/scripts/append-insight.sh`.
+Used by another skill: `/workflow-retro` imports `parseVitestJson` and `parseTsc` from `results.mjs` and
+reads `.run-plan/<NNN>/` (`state.json`, `baseline.json`, `logs/`, `snapshots/`, `summary.md`'s *Result*
+line) — keep those names and formats, or update `workflow-retro/scripts/retro.mjs` with them.
 
 ## State — `.run-plan/<NNN>/` (git-ignored)
 

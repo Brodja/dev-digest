@@ -1,0 +1,30 @@
+{
+  "plan": "docs/plans/007-fixture.md",
+  "nnn": "007",
+  "spec": "server/specs/2026-12-01-fixture.md",
+  "specId": "SPEC-FIX",
+  "startSha": "abc1234",
+  "createdAt": "2026-12-01T10:00:00.000Z",
+  "parallel": true,
+  "sequentialReason": null,
+  "run": [
+    {
+      "group": "A",
+      "tasks": [
+        "T1"
+      ]
+    },
+    {
+      "group": "B",
+      "tasks": [
+        "T2"
+      ]
+    }
+  ],
+  "packages": [
+    "server"
+  ],
+  "it": false,
+  "manualChecks": [],
+  "dirtyAtStart": []
+}

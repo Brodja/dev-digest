@@ -1,0 +1,1 @@
+{"numPassedTests":10,"numFailedTests":1,"numPendingTests":0,"numTodoTests":0,"testResults":[{"name":"test/old.test.ts","status":"failed","assertionResults":[{"fullName":"old › fails","status":"failed","failureMessages":["SECRET-PROMPT-MARKER boom"]}]}]}

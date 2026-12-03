@@ -30,6 +30,7 @@ implementation-planner ◄─► user (spec review, execution mode)
       ↓ user reviews and commits · /pr-self-review before the PR (the only security check)
 doc-writer (docs paths only) ──► docs/** and <pkg>/docs/** + index READMEs
       ↓ COMPLETE + branch merged → main session sets the spec's Status: implemented
+/workflow-retro [deep] (by hand, any time after a run) ──► chat report + one row in docs/retros/ledger.md
 ```
 
 The main session is the orchestrator: subagents return their final message only to it, and it passes
