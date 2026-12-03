@@ -39,6 +39,9 @@ over it.
   whole: the plan's §10 test-writer items (H1, H2 …) verbatim, the planner's test-writer notes, the
   plan's §12 decisions, the spec text (EARS, *Verify*, edge cases, `C-n` tables, `U-n`) of the IDs they
   cite plus every contract `C-n`, and the *Owns* of each task.
+- **Code-only items (`~`):** the brief may list acceptance items the implementer confirmed only by reading
+  code (no test, no command). Cover the H items that map to them **first** — nothing else has checked them
+  yet; if one has no H item, say so under *Not covered*.
 - **Side** (`server` or `client`): another test-writer covers the other side in parallel. Write test
   files only in your side's paths (server: `server/test/**`, `reviewer-core/test/**`,
   `mcp-server/test/**`; client: colocated `client/src/**/*.test.ts(x)`, `client/src/test/**`); an item
@@ -139,7 +142,8 @@ Never run the whole package suites: the orchestrator runs them once, right after
 1. **Intake.** Read the handoff slice file the brief names (standalone: make it); `git status --short`.
 2. **Context.** The package `AGENTS.md` and `INSIGHTS.md` (engineering-insights step 1), `TESTING.md`
    ("typological, not exhaustive") and neighbouring tests as precedent.
-3. **Per H item:** choose the level → write → run the file → bite check → run again.
+3. **Per H item** (the ones behind the brief's `~` items first): choose the level → write → run the file →
+   bite check → run again.
 4. **Final.** `checks.mjs related --files <your test files>`; compare with the baseline.
 5. **Self-check.** `git status --short`: every new or changed path is a test path from rule 1.
 6. **Insights — last.** engineering-insights step 3 (append with its script).

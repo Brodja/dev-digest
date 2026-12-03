@@ -3,7 +3,7 @@ name: run-plan
 description: "Runs an approved DevDigest Development Plan (docs/plans/NNN, plan 006+ whose spec is approved) end to end from the main session: preflight gate, one baseline, implementer(s) by the plan's mode (parallel only with disjoint Owns), test-writer on the spec's ACs (one per side, in parallel, when §10 covers server and client), architecture-reviewer in parallel with plan-verifier, a findings checkpoint where the user picks what to fix, at most two fix rounds that re-check only what changed, and an AC/NFR/C/U → task → test summary. Each agent reads only its slice file of the plan (with the §12 decisions) and returns at most 30 lines. Never commits, pushes or merges; spec-creator and implementation-planner run before it, by hand. Run as /run-plan <plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<paths>]."
 disable-model-invocation: true
 argument-hint: "<plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<path>,<path>]"
-version: "1.1.0"
+version: "1.2.0"
 ---
 
 # Run plan — execute an approved Development Plan
@@ -96,7 +96,9 @@ Final message: your compact report, at most 30 lines.
    review?" — *Stop (Recommended)* when the typecheck has NEW errors, otherwise *Continue
    (Recommended)*; plus the other option.
 
-Keep from each report: the task table, *Deviations*, *For reviewers*, *Insight candidates*.
+Keep from each report: the task table, *Code-only (~)* (an acceptance item the implementer only read, no
+test or command — step 3 hands these to the test-writer first), *Skills read*, *Deviations*, *For
+reviewers*, *Insight candidates*.
 
 ## Step 3 — Tests (not with `tests=off`)
 
@@ -117,6 +119,7 @@ Integration tests: available — Docker Postgres is up (the baseline ran them): 
 Baseline: .run-plan/<NNN>/baseline.json. Final run: `checks.mjs related --plan <plan path> --files <your test files>`.
 Code under test (changed files): <changed output — this side's paths only>
 Implementer task statuses: <one line per task>
+Code-only (~) items — cover their H items first: <task.item lines from the implementers' *Code-only (~)*, this side's tasks | none>
 Final message: your compact report, at most 30 lines.
 ```
 
@@ -148,6 +151,7 @@ plan-verifier — plan <plan path> · spec <spec path from state.json>.
 Dirty before the run (not changes of this run): <dirtyAtStart | none>
 Implementer reports: <task tables + deviations>
 Test-writer report(s): <H coverage + bugs + not covered, per side> | H items excluded (tests=off)
+Contract files: <the paths plan §6 names, comma-separated | none>
 scope.mjs HEAD (verbatim): <…>
 Fresh §9 output (checks.mjs full, verbatim): <…>
 Final message: compact report, at most 30 lines.

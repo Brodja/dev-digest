@@ -21,6 +21,23 @@ const FIX_RE = /\bfix (round|mode)\b/i;
 const FLAG_WORDS = ['BLOCKED', 'PARTIAL', 'MISSING', 'CRITICAL', 'WARNING'];
 const MIN_DUP_LINE = 40; // shorter brief lines (headings, "none") are not counted as duplicated context
 
+const BITE_WORD = /\b(?:flip|bite)\b/i; // `mutation` is left out: test files and hooks are named after it
+const SED_SUB = /(?<![A-Za-z_\\-])s([/|#,:@])((?:\\.|(?!\1)[^\\\n])+)\1((?:\\.|(?!\1)[^\\\n])*)\1/g;
+
+/**
+ * Is this shell command a deliberate red run — a test-writer's bite check? Two forms: a `sed` substitution
+ * and its exact reversal in one command (flip, run, restore), or the word flip / bite in the command (a
+ * `flip.py` script, a `# flip checks` comment). A heuristic on text: a run of such a command that fails for
+ * another reason (a wrong path) is counted as a bite too. Nothing of the text is kept.
+ */
+export function isBiteCommand(cmd) {
+  const s = String(cmd ?? '');
+  if (BITE_WORD.test(s)) return true;
+  const unescape = (x) => x.replace(/\\(.)/g, '$1');
+  const subs = [...s.matchAll(SED_SUB)].map((m) => [unescape(m[2]), unescape(m[3])]);
+  return subs.some(([a, b], i) => a !== b && subs.slice(i + 1).some(([c, d]) => c === b && d === a));
+}
+
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
 const tsOf = (r) => (typeof r.timestamp === 'string' ? Date.parse(r.timestamp) : Number.NaN);
 const approxTokens = (chars) => Math.round(chars / 4);
@@ -227,6 +244,7 @@ export function analyzeTranscript(records, { roots = [], since = -Infinity, unti
     repeats: 0,
     checkRuns: 0,
     failedChecks: 0,
+    biteChecks: 0,
     compactions: 0,
     reads: new Map(),
     writes: new Set(),
@@ -237,6 +255,9 @@ export function analyzeTranscript(records, { roots = [], since = -Infinity, unti
   };
   const toolById = new Map();
   const callKeys = new Set();
+  let seq = 0; // order of tool calls, to place a failed check between two edits
+  const edits = []; // Edit calls as hashes only: { seq, file, a: hash(old), b: hash(new) }
+  const failedSeqs = []; // seq of every failed check run
   const textByMsg = new Map();
   const msgOrder = [];
   const msgSeen = new Set();
@@ -280,7 +301,7 @@ export function analyzeTranscript(records, { roots = [], since = -Infinity, unti
         if (b.type === 'tool_use' && b.name === HANDBACK && typeof b.input?.message === 'string') textByMsg.set(msgId, b.input.message); // a background agent's report
         if (b.type !== 'tool_use' || toolById.has(b.id)) continue;
         const input = b.input ?? {};
-        const info = { name: b.name, check: false };
+        const info = { name: b.name, check: false, seq: ++seq };
         toolById.set(b.id, info);
         tool(b.name).calls++;
         t.toolCalls++;
@@ -293,6 +314,8 @@ export function analyzeTranscript(records, { roots = [], since = -Infinity, unti
           t.reads.set(p, (t.reads.get(p) ?? 0) + 1);
         }
         if (WRITE_TOOLS.has(b.name) && file) t.writes.add(relPath(file, allRoots()));
+        if (b.name === 'Edit' && file && typeof input.old_string === 'string' && typeof input.new_string === 'string')
+          edits.push({ seq: info.seq, file: relPath(file, allRoots()), a: hash(input.old_string), b: hash(input.new_string) });
         if (SHELL_TOOLS.has(b.name) && typeof input.command === 'string') {
           const h = hash(input.command);
           const c = t.commands.get(h) ?? { label: commandLabel(input.command, allRoots()), count: 0 };
@@ -300,6 +323,7 @@ export function analyzeTranscript(records, { roots = [], since = -Infinity, unti
           t.commands.set(h, c);
           if (CHECK_RE.test(input.command)) {
             info.check = true;
+            info.bite = isBiteCommand(input.command);
             t.checkRuns++;
           }
         }
@@ -331,7 +355,10 @@ export function analyzeTranscript(records, { roots = [], since = -Infinity, unti
             t.errors++;
             if (/hook/i.test(text) && /block|denied|refus/i.test(text)) t.hookBlocks++;
           }
-          if (info?.check && (b.is_error || FAIL_RE.test(text))) t.failedChecks++;
+          if (info?.check && (b.is_error || FAIL_RE.test(text))) {
+            if (info.bite) t.biteChecks++;
+            else failedSeqs.push(info.seq);
+          }
         }
         const tur = r.toolUseResult;
         const first = c.find((b) => b.type === 'tool_result');
@@ -340,6 +367,17 @@ export function analyzeTranscript(records, { roots = [], since = -Infinity, unti
       const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b.type === 'text' ? b.text : '')).join('\n') : '';
       if (text.includes('<task-notification>')) takeNotifications(text);
     }
+  }
+
+  // A failed check between an Edit and its exact reversal (same file, old ↔ new swapped) is a bite
+  // check too — a deliberate red run (test-writer's assertion flip), not a failure of the agent. Flips
+  // done inside one shell command were counted above (isBiteCommand).
+  for (const s of failedSeqs) {
+    const before = edits.findLast((e) => e.seq < s);
+    const after = edits.find((e) => e.seq > s);
+    const flip = before && after && before.file === after.file && before.a !== before.b && before.a === after.b && before.b === after.a;
+    if (flip) t.biteChecks++;
+    else t.failedChecks++;
   }
 
   const usage = emptyUsage();
@@ -499,6 +537,7 @@ export function buildSession(main, subs, { roots = [], since, until, prices = {}
       repeats: a?.repeats ?? 0,
       checkRuns: a?.checkRuns ?? 0,
       failedChecks: a?.failedChecks ?? 0,
+      biteChecks: a?.biteChecks ?? 0,
       compactions: a?.compactions ?? 0,
       readOnly: a ? ![...Object.keys(a.tools)].some((k) => WRITE_TOOLS.has(k) || SHELL_TOOLS.has(k)) : null,
       final: a?.final ?? null,
@@ -596,7 +635,7 @@ export function buildSession(main, subs, { roots = [], since, until, prices = {}
       withoutTranscript: agents.filter((x) => !x.transcript).length,
       compactions: m.compactions + agents.reduce((s, x) => s + x.compactions, 0),
     },
-    main: { model: dominantModel(m.byModel), usage: m.usage, tokens: totalTokens(m.usage), usd: mainCost.usd, toolCalls: m.toolCalls, tools: m.tools, errors: m.errors, hookBlocks: m.hookBlocks, repeats: m.repeats, checkRuns: m.checkRuns, failedChecks: m.failedChecks },
+    main: { model: dominantModel(m.byModel), usage: m.usage, tokens: totalTokens(m.usage), usd: mainCost.usd, toolCalls: m.toolCalls, tools: m.tools, errors: m.errors, hookBlocks: m.hookBlocks, repeats: m.repeats, checkRuns: m.checkRuns, failedChecks: m.failedChecks, biteChecks: m.biteChecks },
     totals: { usage, tokens: totalTokens(usage), noTranscriptContext, byModel, usd: cost.usd, unknownModels: cost.unknown },
     agents,
     waves,
@@ -620,6 +659,27 @@ export function specIds(text) {
   return Object.fromEntries(Object.entries(ids).map(([k, s]) => [k, s.size]));
 }
 
+/**
+ * Requirement IDs the plan's §13 Traceability table cites (first column of its rows), counted like
+ * specIds. A plan may cover only part of its spec (007 = P2a of a spec shared with 008), so per-AC cost
+ * divides by these, not by every AC of the spec. null when the plan has no §13 or it cites no ID.
+ */
+export function planTraceIds(planText) {
+  const text = String(planText ?? '');
+  const head = text.match(/^##[ \t]*13\b[^\n]*\n/m);
+  if (!head) return null;
+  const rest = text.slice(head.index + head[0].length);
+  const end = rest.search(/^##[ \t]/m);
+  const ids = { AC: new Set(), NFR: new Set(), C: new Set(), U: new Set() };
+  for (const line of (end < 0 ? rest : rest.slice(0, end)).split('\n')) {
+    if (!line.trimStart().startsWith('|')) continue;
+    const first = line.split('|')[1] ?? '';
+    for (const m of first.matchAll(/\b(AC|NFR|C|U)-(\d+)\b/g)) ids[m[1]].add(m[2]);
+  }
+  const counts = Object.fromEntries(Object.entries(ids).map(([k, s]) => [k, s.size]));
+  return counts.AC + counts.NFR + counts.C + counts.U ? counts : null;
+}
+
 /** The numbers of summary.md's Result line. */
 export function parseSummaryResult(text) {
   const line = String(text ?? '').match(/\*\*Result:\*\*\s*([^\n]*)/)?.[1];
@@ -640,9 +700,9 @@ export function parseSummaryResult(text) {
 /**
  * state: state.json · summary: summary.md text · logs: [{ name, failures }] where failures are the
  * failure keys of that log (vitest JSON or tsc output, parsed by the caller) · baseline: baseline.json ·
- * snapshots: file names · spec: the spec's text.
+ * snapshots: file names · spec: the spec's text · plan: the plan's text (its §13 sets the per-AC divisor).
  */
-export function analyzeRunPlan({ state, summary, logs = [], baseline, snapshots = [], spec }) {
+export function analyzeRunPlan({ state, summary, logs = [], baseline, snapshots = [], spec, plan }) {
   const runs = new Map();
   for (const l of logs) {
     const m = l.name.match(LOG_RE);
@@ -658,6 +718,8 @@ export function analyzeRunPlan({ state, summary, logs = [], baseline, snapshots 
   }
   const ordered = [...runs.values()].sort((a, b) => a.tag.localeCompare(b.tag));
   const ids = specIds(spec);
+  const planIds = planTraceIds(plan);
+  const cost = planIds ?? ids; // the IDs this run was meant to deliver
   return {
     nnn: state?.nnn ?? null,
     plan: state?.plan ?? null,
@@ -668,8 +730,10 @@ export function analyzeRunPlan({ state, summary, logs = [], baseline, snapshots 
     packages: state?.packages ?? [],
     dirtyAtStart: state?.dirtyAtStart?.length ?? 0,
     ids,
-    acCount: ids.AC,
-    reqCount: ids.AC + ids.NFR + ids.C + ids.U,
+    planIds,
+    idsFrom: planIds ? 'plan §13' : 'spec',
+    acCount: cost.AC,
+    reqCount: cost.AC + cost.NFR + cost.C + cost.U,
     result: parseSummaryResult(summary),
     checkRuns: ordered.length,
     runsWithNew: ordered.slice(1).filter((r) => r.NEW > 0).length, // the first run is the baseline
@@ -743,6 +807,8 @@ export const fmtUsd = (v) => (v == null ? '—' : v >= 10 ? v.toFixed(1) : v.toF
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 const shortModel = (m) => (m ? m.replace(/^claude-/, '') : '—');
 const hhmm = (t) => (t == null ? '—' : new Date(t).toISOString().slice(11, 16));
+/** `Chk ✗` cell: failed / check runs; deliberate red runs (bite-check flips) are shown apart, not as failures. */
+const chk = (x) => `${x.failedChecks}/${x.checkRuns}${x.biteChecks ? ` +${x.biteChecks} bite` : ''}`;
 
 /** The script's report: markdown, numbers and names only. */
 export function formatReport({ s, rp, sessionId, suggestions, window }) {
@@ -758,15 +824,15 @@ export function formatReport({ s, rp, sessionId, suggestions, window }) {
     L.push(`**Tokens:** ${fmtTok(s.totals.tokens)} — in ${fmtTok(u.input)} · out ${fmtTok(u.output)} (thinking ${pct(u.thinking, u.output)}) · cache read ${fmtTok(u.cacheRead)} (${pct(u.cacheRead, inAll)} of input) · cache write ${fmtTok(u.cacheWrite5m + u.cacheWrite1h)} (1h ${fmtTok(u.cacheWrite1h)})${s.totals.noTranscriptContext ? ` · not counted: agents without a transcript (final context ${fmtTok(s.totals.noTranscriptContext)})` : ''}`);
     const models = Object.entries(s.totals.byModel).map(([k, v]) => `${shortModel(k)} ${pct(totalTokens(v), s.totals.tokens)}`).join(' · ');
     L.push(`**Cost (est.):** $${fmtUsd(s.totals.usd)} — main $${fmtUsd(s.main.usd)} · subagents $${fmtUsd(s.totals.usd - (s.main.usd ?? 0))} · models: ${models}${s.totals.unknownModels.length ? ` · no price: ${s.totals.unknownModels.join(', ')}` : ''}`);
-    if (rp?.acCount) L.push(`**Per requirement:** ${fmtTok(Math.round(s.totals.tokens / rp.acCount))} tok · $${fmtUsd(s.totals.usd / rp.acCount)} per AC (${rp.acCount} AC, ${rp.reqCount} AC/NFR/C/U)`);
+    if (rp?.acCount) L.push(`**Per requirement:** ${fmtTok(Math.round(s.totals.tokens / rp.acCount))} tok · $${fmtUsd(s.totals.usd / rp.acCount)} per AC (${rp.acCount} AC, ${rp.reqCount} AC/NFR/C/U — from ${rp.idsFrom})`);
     L.push('');
     L.push('| # | Agent | ← | Model | Start | Dur | Tokens | In · Out · CR · CW | $ | Tools | Err | Rep | Chk ✗ | Report |');
     L.push('|---|-------|---|-------|-------|-----|--------|--------------------|---|-------|-----|-----|-------|--------|');
-    L.push(`| 0 | main | — | ${shortModel(s.main.model)} | ${hhmm(ss.first)} | ${fmtDur(ss.wallMs)} | ${fmtTok(s.main.tokens)} | ${fmtTok(s.main.usage.input)} · ${fmtTok(s.main.usage.output)} · ${fmtTok(s.main.usage.cacheRead)} · ${fmtTok(s.main.usage.cacheWrite5m + s.main.usage.cacheWrite1h)} | ${fmtUsd(s.main.usd)} | ${s.main.toolCalls} | ${s.main.errors} | ${s.main.repeats} | ${s.main.failedChecks}/${s.main.checkRuns} | — |`);
+    L.push(`| 0 | main | — | ${shortModel(s.main.model)} | ${hhmm(ss.first)} | ${fmtDur(ss.wallMs)} | ${fmtTok(s.main.tokens)} | ${fmtTok(s.main.usage.input)} · ${fmtTok(s.main.usage.output)} · ${fmtTok(s.main.usage.cacheRead)} · ${fmtTok(s.main.usage.cacheWrite5m + s.main.usage.cacheWrite1h)} | ${fmtUsd(s.main.usd)} | ${s.main.toolCalls} | ${s.main.errors} | ${s.main.repeats} | ${chk(s.main)} | — |`);
     for (const [i, a] of s.agents.entries()) {
       const u2 = a.usage;
       const flags = a.final ? [...(a.final.status ? [a.final.status] : []), `${a.final.lines}L${a.final.lines > REPORT_CAP ? '!' : ''}`, ...Object.entries(a.final.mentions).map(([k, v]) => `${k}×${v}`)].join(' ') : '—';
-      L.push(`| ${i + 1} | ${'↳'.repeat(Math.max(0, a.depth - 1))}${a.label}${a.background ? ' (bg)' : ''}${a.fixRound ? ' (fix)' : ''} | ${a.parent}${a.unlinked ? '?' : ''} | ${shortModel(a.model)} | ${hhmm(a.start)} | ${fmtDur(a.durationMs)} | ${a.tokens != null ? fmtTok(a.tokens) : a.finalContext != null ? `ctx ${fmtTok(a.finalContext)}` : '—'} | ${u2 ? `${fmtTok(u2.input)} · ${fmtTok(u2.output)} · ${fmtTok(u2.cacheRead)} · ${fmtTok(u2.cacheWrite5m + u2.cacheWrite1h)}` : '—'} | ${fmtUsd(a.usd)} | ${a.toolCalls ?? '—'} | ${a.errors}${a.hookBlocks ? ` (hook ${a.hookBlocks})` : ''} | ${a.repeats} | ${a.failedChecks}/${a.checkRuns} | ${flags} |`);
+      L.push(`| ${i + 1} | ${'↳'.repeat(Math.max(0, a.depth - 1))}${a.label}${a.background ? ' (bg)' : ''}${a.fixRound ? ' (fix)' : ''} | ${a.parent}${a.unlinked ? '?' : ''} | ${shortModel(a.model)} | ${hhmm(a.start)} | ${fmtDur(a.durationMs)} | ${a.tokens != null ? fmtTok(a.tokens) : a.finalContext != null ? `ctx ${fmtTok(a.finalContext)}` : '—'} | ${u2 ? `${fmtTok(u2.input)} · ${fmtTok(u2.output)} · ${fmtTok(u2.cacheRead)} · ${fmtTok(u2.cacheWrite5m + u2.cacheWrite1h)}` : '—'} | ${fmtUsd(a.usd)} | ${a.toolCalls ?? '—'} | ${a.errors}${a.hookBlocks ? ` (hook ${a.hookBlocks})` : ''} | ${a.repeats} | ${chk(a)} | ${flags} |`);
     }
     L.push('');
     const toolTotals = {};
@@ -787,7 +853,7 @@ export function formatReport({ s, rp, sessionId, suggestions, window }) {
   if (rp) {
     const r = rp.result;
     L.push('');
-    L.push(`**/run-plan ${rp.nnn ?? '?'}:** groups ${rp.groups ?? '—'} (${rp.parallel ? 'parallel' : 'sequential'}) · packages ${rp.packages.join(', ') || '—'} · spec ${rp.ids.AC} AC · ${rp.ids.NFR} NFR · ${rp.ids.C} C · ${rp.ids.U} U · check runs ${rp.checkRuns} (with NEW failures ${rp.runsWithNew}, NEW ${rp.newTotal}) · fix rounds ${rp.fixRounds}`);
+    L.push(`**/run-plan ${rp.nnn ?? '?'}:** groups ${rp.groups ?? '—'} (${rp.parallel ? 'parallel' : 'sequential'}) · packages ${rp.packages.join(', ') || '—'} · spec ${rp.ids.AC} AC · ${rp.ids.NFR} NFR · ${rp.ids.C} C · ${rp.ids.U} U${rp.planIds ? ` · plan §13 ${rp.planIds.AC} AC · ${rp.planIds.NFR} NFR · ${rp.planIds.C} C · ${rp.planIds.U} U` : ''} · check runs ${rp.checkRuns} (with NEW failures ${rp.runsWithNew}, NEW ${rp.newTotal}) · fix rounds ${rp.fixRounds}`);
     L.push(r ? `**Result:** ${r.status ?? '—'} — PASS ${r.pass} · PARTIAL ${r.partial} · MISSING ${r.missing} · open findings ${r.openFindings} · rounds ${r.rounds ?? '—'}/${r.roundsMax ?? '—'}` : '**Result:** no summary.md yet');
   }
   L.push('');

@@ -83,7 +83,8 @@ if (args['run-plan']) {
   const snapDir = path.join(dir, 'snapshots');
   const snapshots = fs.existsSync(snapDir) ? fs.readdirSync(snapDir).filter((f) => f.endsWith('.json')) : [];
   const spec = state?.spec ? readText(path.join(repo, state.spec)) : null;
-  rp = analyzeRunPlan({ state, summary: readText(path.join(dir, 'summary.md')), logs, baseline, snapshots, spec });
+  const plan = state?.plan ? readText(path.join(repo, state.plan)) : null;
+  rp = analyzeRunPlan({ state, summary: readText(path.join(dir, 'summary.md')), logs, baseline, snapshots, spec, plan });
 }
 
 // ── session journals ──────────────────────────────────────────────────────────────────────────

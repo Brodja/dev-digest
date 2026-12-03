@@ -17,7 +17,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseJsonl, normPath, relPath, commandLabel, usageOf, priceFor, costOf, parseNotifications, activeMs,
-  maxConcurrency, specIds, parseSummaryResult, reportStatus, flagCounts, buildSession, suggest, ledgerRow, fmtDur, fmtTok, OUTSIDE,
+  maxConcurrency, specIds, planTraceIds, analyzeRunPlan, analyzeTranscript, isBiteCommand, parseSummaryResult, reportStatus, flagCounts, buildSession, suggest,
+  ledgerRow, fmtDur, fmtTok, OUTSIDE,
 } from './lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -104,6 +105,85 @@ describe('helpers', () => {
     assert.equal(parseSummaryResult('no result'), null);
     assert.equal(fmtDur(3_725_000), '1h02m');
     assert.equal(fmtTok(1_234_567), '1.23M');
+  });
+});
+
+describe('retro 007: per-plan AC and bite checks', () => {
+  const plan = fs.readFileSync(path.join(FIX, 'repo', 'docs', 'plans', '007-fixture.md'), 'utf8');
+  const spec = fs.readFileSync(path.join(FIX, 'repo', 'server', 'specs', '2026-12-01-fixture.md'), 'utf8');
+
+  test('planTraceIds: first column of §13 only, up to the next section; null without §13', () => {
+    assert.deepEqual(planTraceIds(plan), { AC: 2, NFR: 1, C: 1, U: 0 });
+    assert.deepEqual(planTraceIds('## 13. Traceability\n| ID | T |\n|---|---|\n| AC-4 | T1 (AC-9) |\n| AC-4 | T2 |'), { AC: 1, NFR: 0, C: 0, U: 0 }, 'a repeated ID and IDs in other columns are not counted');
+    assert.equal(planTraceIds('## 12. Decisions\n| AC-1 | x |'), null);
+    assert.equal(planTraceIds('## 13. Traceability\nno table yet'), null);
+    assert.equal(planTraceIds(null), null);
+  });
+  test('analyzeRunPlan: per-AC divisor is the plan §13 set; without a plan it falls back to the whole spec', () => {
+    const withPlan = analyzeRunPlan({ state: { nnn: '007' }, spec, plan });
+    assert.deepEqual([withPlan.acCount, withPlan.reqCount, withPlan.idsFrom], [2, 4, 'plan §13']);
+    assert.deepEqual(withPlan.ids, { AC: 3, NFR: 1, C: 1, U: 2 }, 'the spec counts stay for reference');
+    const specOnly = analyzeRunPlan({ state: { nnn: '007' }, spec });
+    assert.deepEqual([specOnly.acCount, specOnly.reqCount, specOnly.idsFrom], [3, 7, 'spec']);
+  });
+
+  // transcript records: main-session shape, no timestamps needed
+  const asst = (id, ...blocks) => ({ type: 'assistant', message: { id, model: 'claude-sonnet-5-5', usage: {}, content: blocks } });
+  const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
+  const done = (id, content, isError = false) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] } });
+  const vitest = 'pnpm -C server exec vitest run test/a.test.ts';
+  const edit = (id, file, from, to) => use(id, 'Edit', { file_path: `D:/repo/${file}`, old_string: from, new_string: to });
+
+  test('a failed check between an edit and its exact reversal is a bite check, not a Chk ✗', () => {
+    const t = analyzeTranscript(
+      [
+        asst('m1', use('c1', 'Bash', { command: vitest })), done('c1', 'Tests  1 failed | 2 passed', true), // a real red run
+        asst('m2', edit('e1', 'server/test/a.test.ts', 'toBe(1)', 'toBe(2)')), done('e1', 'ok'), //             flip …
+        asst('m3', use('c2', 'Bash', { command: vitest })), done('c2', 'Tests  1 failed | 2 passed', true), //  … red (bite)
+        asst('m4', edit('e2', 'server/test/a.test.ts', 'toBe(2)', 'toBe(1)')), done('e2', 'ok'), //             … restore
+        asst('m5', use('c3', 'Bash', { command: vitest })), done('c3', 'Tests  3 passed'),
+        asst('m6', edit('e3', 'server/test/b.test.ts', 'a', 'b')), done('e3', 'ok'), //                          a fix, not a flip
+        asst('m7', use('c4', 'Bash', { command: vitest })), done('c4', 'Tests  2 failed | 1 passed', true),
+        asst('m8', edit('e4', 'server/test/b.test.ts', 'b', 'c')), done('e4', 'ok'),
+      ],
+      { roots: ['D:/repo'] },
+    );
+    assert.equal(t.checkRuns, 4);
+    assert.equal(t.biteChecks, 1);
+    assert.equal(t.failedChecks, 2, 'the first red run and the red run before a fix');
+  });
+  test('isBiteCommand: a sed flip with its reversal, or the word flip / bite; a plain run is not one', () => {
+    const f = 'server/test/a.test.ts';
+    assert.equal(isBiteCommand(`sed -i 's/toBe(false)/toBe(true)/' ${f}; pnpm -C server exec vitest run ${f}; sed -i 's/toBe(true)/toBe(false)/' ${f}`), true);
+    assert.equal(isBiteCommand(`sed -i "89s/\\['b.md', 'c.md'\\]/['c.md', 'b.md']/" ${f}; vitest run ${f}; sed -i "89s/\\['c.md', 'b.md'\\]/['b.md', 'c.md']/" ${f}`), true, 'escaped brackets compare unescaped');
+    assert.equal(isBiteCommand(`cat > flip.py <<'E'\nE\npython flip.py; pnpm -C client exec vitest run ${f}`), true);
+    assert.equal(isBiteCommand(`pnpm -C server exec vitest run ${f} # bite check`), true);
+    assert.equal(isBiteCommand(`sed -i 's/toBe(false)/toBe(true)/' ${f}; pnpm -C server exec vitest run ${f}`), false, 'a one-way sed is an edit, not a flip');
+    assert.equal(isBiteCommand('pnpm -C server exec vitest run test/mutations.test.ts'), false);
+    assert.equal(isBiteCommand('node .claude/skills/run-plan/scripts/checks.mjs related --plan docs/plans/007-x.md'), false);
+    assert.equal(isBiteCommand(undefined), false);
+  });
+  test('a failed run of a flip command is a bite check, not a Chk ✗', () => {
+    const f = 'server/test/a.test.ts';
+    const flip = `sed -i 's/toBe(1)/toBe(2)/' ${f}; pnpm -C server exec vitest run ${f}; sed -i 's/toBe(2)/toBe(1)/' ${f}`;
+    const t = analyzeTranscript(
+      [
+        asst('m1', use('c1', 'Bash', { command: flip })), done('c1', 'Tests  1 failed | 2 passed'),
+        asst('m2', use('c2', 'Bash', { command: `pnpm -C server exec vitest run ${f}` })), done('c2', 'Tests  1 failed | 2 passed', true),
+      ],
+      { roots: ['D:/repo'] },
+    );
+    assert.deepEqual([t.checkRuns, t.biteChecks, t.failedChecks], [2, 1, 1]);
+  });
+  test('an identity edit, another file or no later edit is no bite check', () => {
+    const run = (...recs) => analyzeTranscript(recs, { roots: ['D:/repo'] });
+    const red = (id) => [asst(`m-${id}`, use(id, 'Bash', { command: vitest })), done(id, '1 failed', true)];
+    const same = run(asst('a', edit('e1', 'server/test/a.test.ts', 'x', 'x')), ...red('c1'), asst('b', edit('e2', 'server/test/a.test.ts', 'x', 'x')));
+    assert.deepEqual([same.biteChecks, same.failedChecks], [0, 1]);
+    const other = run(asst('a', edit('e1', 'server/test/a.test.ts', 'x', 'y')), ...red('c1'), asst('b', edit('e2', 'server/test/b.test.ts', 'y', 'x')));
+    assert.deepEqual([other.biteChecks, other.failedChecks], [0, 1]);
+    const open = run(asst('a', edit('e1', 'server/test/a.test.ts', 'x', 'y')), ...red('c1'));
+    assert.deepEqual([open.biteChecks, open.failedChecks], [0, 1]);
   });
 });
 
@@ -198,7 +278,8 @@ describe('retro.mjs CLI on the fixture', () => {
     assert.match(out, /\*\*\/run-plan 007:\*\* groups 2 \(parallel\)/);
     assert.match(out, /check runs 2 \(with NEW failures 1, NEW 2\) · fix rounds 1/);
     assert.match(out, /PASS 5 · PARTIAL 1 · MISSING 1 · open findings 2 · rounds 1\/2/);
-    assert.match(out, /per AC \(3 AC, 7 AC\/NFR\/C\/U\)/);
+    assert.match(out, /per AC \(2 AC, 4 AC\/NFR\/C\/U — from plan §13\)/, 'divisor = the IDs plan §13 cites, not the whole spec (3 AC, 7 total)');
+    assert.match(out, /spec 3 AC · 1 NFR · 1 C · 2 U · plan §13 2 AC · 1 NFR · 1 C · 0 U/);
     assert.match(out, /\[new-failures\]/);
     assert.match(out, /^\| \d{4}-\d{2}-\d{2} \| \{feature\} \| 11111111 \|/m);
   });

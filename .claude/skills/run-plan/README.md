@@ -64,6 +64,11 @@ line) — keep those names and formats, or update `workflow-retro/scripts/retro.
 - `vitest related` follows static imports only; a test that reaches the code through a dynamic import is
   run only by `full`.
 - Typecheck always covers the whole package (tsc cannot narrow it).
+- The implementer's reads of the task skills' `SKILL.md` are not enforced by a hook (retro 007 chose the
+  honest rule over `agent-guard.mjs`): `implementer.md` says "read it when you touch the area", the report's
+  *Skills read* line says what it did, and `/workflow-retro` compares that line with the transcript.
+- `~` in an implementer report means "read the code, ran nothing": it is not evidence for the verifier,
+  only a signal to the test-writer to cover that item first.
 - A dry run of `/run-plan` with real agents has not been done yet — first on plan 006 (Project Context).
 
 ## Tests
@@ -88,6 +93,13 @@ node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-pla
 
 ## Changelog
 
+- **1.2.0** (2026-12-03) — Retro of plan 007 ([ledger](../../../docs/retros/ledger.md)):
+  - plan-verifier brief carries `Contract files:` (the paths of plan §6); the verifier opens them and
+    judges items with no H test on the code (`path:line`) in its first pass.
+  - Implementer skills rule made honest, not hook-enforced: read a skill's `SKILL.md` when the task touches
+    its area; the report lists *Skills read* and the skills it did not read.
+  - Implementer reports mark acceptance items confirmed only by reading code with `~` (not `✓`) and list
+    them under *Code-only (~)*; the test-writer brief passes them on and covers them first.
 - **1.1.0** (2026-12-03) — Retro of the first run (plan 006, [ledger](../../../docs/retros/ledger.md)):
   - §12 decisions in the slices: `--tasks` gets those naming its tasks (ranges `T1…T5` expanded) or no
     task, `--handoff` all of them — B1 of that run was a test written against a decision it never saw.

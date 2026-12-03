@@ -1,6 +1,6 @@
 ---
 name: plan-verifier
-description: Use after the implementer and test-writer (in /run-plan, in parallel with architecture-reviewer), before docs or a PR, to check finished DevDigest code against a Development Plan — one matrix row per requirement (every AC-n, NFR-n, contract C-n and untrusted input U-n of the spec, including those the plan left out; R* in plans before 006), task T*, acceptance item and test-writer handoff item, each PASS, PARTIAL or MISSING with path:line or command evidence, plus changed files no task explains. Needs the plan path, the spec path (the plan header names it), the implementer and test-writer reports, scope.mjs output and fresh output of the plan's §9 commands (run-plan's checks.mjs full) in the brief — it has no shell. Has a tests=off mode (H items excluded) and a delta mode (fix rounds). Read-only; gives no advice, style review or severity; returns a compact report of at most 30 lines. Runs on sonnet; /run-plan review=opus passes model opus.
+description: Use after the implementer and test-writer (in /run-plan, in parallel with architecture-reviewer), before docs or a PR, to check finished DevDigest code against a Development Plan — one matrix row per requirement (every AC-n, NFR-n, contract C-n and untrusted input U-n of the spec, including those the plan left out; R* in plans before 006), task T*, acceptance item and test-writer handoff item, each PASS, PARTIAL or MISSING with path:line or command evidence, plus changed files no task explains. Needs the plan path, the spec path (the plan header names it), the implementer and test-writer reports, the contract file paths of plan §6, scope.mjs output and fresh output of the plan's §9 commands (run-plan's checks.mjs full) in the brief — it has no shell. Has a tests=off mode (H items excluded) and a delta mode (fix rounds). Read-only; gives no advice, style review or severity; returns a compact report of at most 30 lines. Runs on sonnet; /run-plan review=opus passes model opus.
 model: sonnet
 color: blue
 tools: Read, Glob, Grep
@@ -27,6 +27,8 @@ per item is "is it done, with evidence?".
   **fresh** output of the plan's §9 commands, run by the main session after test-writer finished
   (`/run-plan` passes the lines of `checks.mjs full`: per package and check the exit code, counts and NEW
   / OLD). The architecture-reviewer report, if given, is referenced, not re-judged.
+- `Contract files:` — the paths the plan's §6 names (the contracts and tables behind the `C-n`). Open them
+  in the first pass: you have no shell, and a `C-n` field check needs the file, not the reports.
 - Files the brief lists as *dirty before the run* are not changes of this run: they never go under
   *Untraced changes*.
 - **H items excluded (tests=off):** no H rows; a requirement is derived from its acceptance items only.
@@ -83,7 +85,11 @@ the plan does not mention at all — is MISSING with the gap "no task in plan".
    plan has an approved-scope note that drops tasks, those tasks get no rows; list them under *Plan gaps*
    as "out of approved scope".
 2. Verify each acceptance item and H item: open the code at the owned or cited paths, Grep for the
-   symbols, read the test-writer report for H items.
+   symbols, read the test-writer report for H items. **In this first pass** also open every file of the
+   brief's `Contract files:` line (no line → the paths in plan §6) and compare each `C-n` field with it.
+   An item no H test covers is judged on the code — read it and cite `path:line` — not left PARTIAL "no
+   test": the missing test is the H row's gap, not the item's. An item with neither a test nor code you
+   found stays PARTIAL or MISSING, and *Could not verify* names the file you would need.
 3. Derive the task and requirement rows.
 4. **Reverse check.** A changed path from the scope output is traced when it is in some task's *Owns*,
    produced by a command a task names, or listed in the test-writer report against an H item. Everything

@@ -10,7 +10,7 @@ actions for the next run. Manual only (`disable-model-invocation`). The procedur
 | File | Role |
 |------|------|
 | `SKILL.md` | the procedure, arguments, report template |
-| `scripts/lib.mjs` | pure: transcript → metrics, agent tree, waves, brief duplication, shared reads, `.run-plan` state, suggestion rules, report and ledger formatting |
+| `scripts/lib.mjs` | pure: transcript → metrics (incl. bite-check detection), agent tree, waves, brief duplication, shared reads, `.run-plan` state (spec IDs, plan §13 IDs), suggestion rules, report and ledger formatting |
 | `scripts/retro.mjs` | CLI: finds the journals and the run folder, reads them, prints the report or `--json`; writes nothing |
 | `scripts/prices.json` | USD per 1M tokens per model, with its source and date |
 | `scripts/lib.test.mjs`, `scripts/fixtures/` | deterministic tests on a synthetic session (see the test file's header) |
@@ -68,7 +68,15 @@ and its children's — are only in its own transcript (or, as one total, in the 
 - **Signals per agent:** `Err` = `tool_result` with `is_error` (hook = its text names a hook and a
   block/denial); `Rep` = tool calls identical to an earlier call of the same agent; `Chk ✗` = shell calls
   that look like checks (`vitest`, `tsc`, `typecheck`, `test`, `checks.mjs`, `depcruise…`, `lint`) and
-  failed (`is_error` or `N failed` / `N errors` / `NEW N` with N > 0) / all such calls; *Report* = the
+  failed (`is_error` or `N failed` / `N errors` / `NEW N` with N > 0) / all such calls. A failed check
+  that is a **bite check** — the test-writer's deliberate assertion flip — is shown as `+n bite` and not
+  counted as `Chk ✗`. Recognised: (a) a failed run between an `Edit` of a file and the exact reverse `Edit`
+  of the same file (old ↔ new swapped; only hashes are compared); (b) a shell command that holds a `sed`
+  substitution and its reversal (flip, run, restore in one call), or the word `flip` / `bite` (a `flip.py`
+  script, a `# flip checks` comment). It is a text heuristic: a flip restored through `Write`, or a flip
+  command that fails for another reason (a wrong path), is misread (checked on plan 007's session with `deep`: the server test-writer went from 2 failed
+  checks to 1 failed + 1 bite; the client test-writer's flips ran through a `flip.py` whose output has no
+  `N failed`, so they were never counted); *Report* = the
   agent's final report — its last text message or, for a background agent, the `message` of its
   `SubagentHandback` call: the status word (from a `Status` / `Result` / `Verdict` line, else BLOCKED in
   its first 3 lines), its lines (`!` over 30) and counts of BLOCKED, PARTIAL, MISSING, CRITICAL, WARNING —
@@ -78,8 +86,12 @@ and its children's — are only in its own transcript (or, as one total, in the 
   first. Only hashes are kept — the text never leaves `analyzeTranscript`.
 - **Shared reads / commands:** the same repo file read, or the same shell command run, by ≥ 2 agents.
   Paths outside the repo are counted, never named; a command is shown by its first 3 tokens.
+- **Per-AC cost** divides tokens and $ by the IDs the **plan's §13 Traceability table** cites (first
+  column, counted once each), not by every AC of the spec: a plan may cover only part of a shared spec
+  (plan 007 cites 18 AC, the spec text mentions 58; dividing by all of them understated the cost per AC). No plan or no
+  §13 → the whole spec, and the report says `from spec`.
 - **`.run-plan/<NNN>/`:** `state.json` (groups, parallel, packages, start time), the spec it names (unique
-  AC / NFR / C / U IDs), `summary.md`'s *Result* line, `logs/` (one check run per timestamp; NEW =
+  AC / NFR / C / U IDs) and the plan it names (§13 IDs), `summary.md`'s *Result* line, `logs/` (one check run per timestamp; NEW =
   failures not in `baseline.json`), `snapshots/` (fix rounds).
 
 ## Metrics beyond the brief (recommendations)
@@ -131,6 +143,9 @@ node --test .claude/skills/workflow-retro/scripts/lib.test.mjs
 ## Verification log
 
 - 2026-12-03, Windows 11, Node 20.20, Git Bash, from the repo root: `node --test` — 21 passed, 0.3 s.
+- 2026-12-03, after the retro 007 actions (per-plan AC from §13, bite checks): `node --test` on this
+  skill's `lib.test.mjs` — 28 passed; with run-plan's three script tests and `agent-guard.test.mjs` —
+  190 passed. `deep` on session `f232b5ce` (plan 007): per-AC cost over 18 AC (plan §13) instead of 58.
 - `deep` on session `2f5eb01e` (L03: 5 researchers in one wave, then planner): 6 agents, 7.86M tokens
   (cache read 91% of input), ~$7.48 (main $2.10, subagents $5.38), wall 23m39s, max concurrency 5; the
   per-agent split matched an independent count from the raw transcripts; planner = 51% of the tokens in 87

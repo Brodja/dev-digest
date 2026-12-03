@@ -3,7 +3,7 @@ name: workflow-retro
 description: "Manual retrospective of a multi-agent workflow run in DevDigest (/run-plan, spec-creator, implementation-planner, any session with subagents): tokens per session and per agent (input, output, cache read and write, estimated $), tool calls, durations, launch order, parallel waves and nested subagents; where agents struggled (tool errors, hook blocks, repeated calls, failing checks, BLOCKED, fix rounds), what went cleanly, context repeated across briefs, and what the reviewers and plan-verifier caught; then 3–5 concrete actions. By default it works from this session's context plus .run-plan/<NNN>/; `deep` reads the session JSONL and the subagent transcripts from disk. Reports in chat and appends one row to docs/retros/ledger.md. Run as /workflow-retro [deep] [session=<id>|prev] [run-plan=<NNN>] [since=<ISO>] [feature=<label>]."
 disable-model-invocation: true
 argument-hint: "[deep] [session=<id>|latest|prev] [run-plan=<NNN>] [since=<ISO>] [until=<ISO>] [feature=<label>]"
-version: "1.0.0"
+version: "1.1.0"
 ---
 
 # Workflow retro — how the last multi-agent run went
@@ -66,11 +66,12 @@ commands, the run-plan block, rule-based suggestion candidates `S1…`, and a le
 
 | Question | Where to look |
 |----------|---------------|
-| Where was it hard? | `Err` (hook blocks), `Rep` (identical calls), `Chk ✗` (failed / run checks), `BLOCKED` in *Report*, fix-round waves, NEW failures in the run-plan block; from context: what each BLOCKED or failed round was about |
+| Where was it hard? | `Err` (hook blocks), `Rep` (identical calls), `Chk ✗` (failed / run checks; `+n bite` = deliberate red runs of a test-writer's assertion flips, not failures), `BLOCKED` in *Report*, fix-round waves, NEW failures in the run-plan block; from context: what each BLOCKED or failed round was about |
 | What went easily? | *Went cleanly*, agents done in one pass with no fix round, cheap agents with a clean report |
 | What context was repeated? | *Briefs* (repeated lines, ~tokens, which agents), *Read by ≥2 agents*, *Same command in ≥2 agents* |
 | What was missed until review? | CRITICAL / WARNING of architecture-reviewer, PARTIAL / MISSING of plan-verifier, the *Result* line, test-writer bugs |
-| Where did the money go? | main vs subagents, model mix, cache-read share, thinking share, per-AC cost, *waiting* share of wall time |
+| Where did the money go? | main vs subagents, model mix, cache-read share, thinking share, per-AC cost (the IDs plan §13 cites — a plan may cover only part of its spec), *waiting* share of wall time |
+| Were the task skills read? | implementers' *Skills read* line (and *not read*) against their `SKILL.md` Reads in `deep`; a skill whose area a task touched but that was not read is a miss — nothing enforces it, so the retro is where it shows |
 
 ## Step 3 — Actions (3–5)
 
