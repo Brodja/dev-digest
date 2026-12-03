@@ -8,3 +8,4 @@ appended by the skill and never edited. Cost is an estimate at API list prices
 
 | Date | Feature / plan | Session | Agents | Tokens (in · out · cache r · cache w) | Est. $ | Wall / active | Fix rounds | Top-3 actions |
 |------|----------------|---------|--------|----------------------------------------|--------|---------------|------------|---------------|
+| 2026-12-03 | project-context-p1 | 028bfe96 | 7 | 12.65M (in 300 · out 138.9k · cr 11.99M · cw 513.1k) | $5.88 | 47m24s / 47m24s | 1 | plan §12 decisions into slice.mjs --tasks/--handoff; split test-writer by package + tell it integration tests are available; briefs name slice files by path |
