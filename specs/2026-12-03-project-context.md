@@ -282,7 +282,7 @@ sequenceDiagram
 | C-1 | Context listing | API | synced_at | string (ISO 8601) \| null | yes | time of the clone's last sync; null when never synced |
 | C-1 | Context listing | API | total_files | integer | yes | matching files found, before the 500 cap |
 | C-1 | Context listing | API | total_tokens | integer | yes | sum of `tokens` of the listed documents |
-| C-1 | Context listing | API | truncated | boolean | yes | true when `total_files` > 500 (AC-8) |
+| C-1 | Context listing | API | truncated | boolean | yes | true when the 500 cap cut files: more than 500 files passed the checks before the UTF-8 read, so the ones past the cap are not listed (AC-8); not derived from `total_files`, which leaves out files of the first 500 that fail that read |
 | C-1 | Context listing | API | documents | ContextDocument[] (C-2) | yes | listed documents, ascending path |
 | C-2 | ContextDocument | API | path | string | yes | repo-relative, `/` separators (AC-5) |
 | C-2 | ContextDocument | API | type | `specs` \| `docs` \| `insights` \| `other` | yes | AC-6; `other` = matched by a configured root outside the three folders |
@@ -353,6 +353,7 @@ none — the last open point (type of files outside the three folders) was answe
 - 2026-12-03 — Q: 18 proposed defaults (exclusions and caps, type by nearest folder, freshness, clone version, order and dedupe, immediate save with undo, reorder, filter, preview panel, trust rule and escaping, trace UI, failure handling, design non-goals, "Used by", "Serializes as", sidebar entry, deletion, citation verification) → A: "Приймаю всі 18. У п.7 — нативний HTML5 drag-and-drop + кнопки вгору/вниз, без нових npm-залежностей." → AC-3, AC-4, AC-6, AC-8, AC-12, AC-18, AC-20…AC-23, AC-25, AC-26, AC-36, AC-37, AC-41, AC-43, AC-46…AC-49, AC-52, AC-54, AC-55, NFR-6, NFR-8. Adjusted to follow answer 1 (the coordinator's note): "Used by" counts agents whose list contains the path (AC-50, AC-57); deleting a repo leaves lists unchanged, deleting an agent or skill removes its list (AC-34, AC-35, AC-58).
 - 2026-12-03 — Q: What type does a file get when a configured root matches it outside any `specs/`, `docs/` or `insights/` folder and it is not `INSIGHTS.md`? → A: "Окремий тип other (Рекомендовано)" (a fourth type `other` with a neutral badge) → AC-6, AC-9, AC-19, C-2, C-9, EC-22
 - 2026-12-03 — Q: When a document does not fit the budget, are the documents after it still tried? → A: "Так, пробувати наступні (Рекомендовано)" (the document is skipped whole as over_budget and later documents are still tried; 60/50/30 tokens against 100 → the 1st and 3rd are sent) → AC-40
+- 2026-12-03 — Q (/run-plan 006 checkpoint, B1): once `total_files` leaves out files of the first 500 that fail the UTF-8 read, what does `truncated` mean? → A: "ліміт 500 щось відрізав, а не total_files > 500" (`truncated` = more than 500 files passed the checks, so files past the cap are not listed; files past the cap are never read; `total_files` = files passing the checks minus files of the first 500 that fail the UTF-8 read; status stays approved) → C-1, AC-8, AC-4
 
 ## Traceability
 | ID | User story | Goal | Edge cases | Verify level |
