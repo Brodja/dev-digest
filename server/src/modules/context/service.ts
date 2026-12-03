@@ -3,6 +3,7 @@ import type {
   ContextDocument,
   ContextDocumentContent,
   ContextListing,
+  ContextUsedBy,
 } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
 import { NotFoundError } from '../../platform/errors.js';
@@ -62,6 +63,18 @@ export class ContextService {
     return this.container.tokenizer.count(renderProjectContextBlock({ path, text }));
   }
 
+  /** Agents whose own list holds each path (C-3, `via: 'agent'`), one entry per agent. */
+  private async usedByPath(workspaceId: string): Promise<Map<string, ContextUsedBy[]>> {
+    const byPathMap = new Map<string, ContextUsedBy[]>();
+    for (const r of await this.container.agentsRepo.contextDocUsage(workspaceId)) {
+      const list = byPathMap.get(r.path) ?? [];
+      if (list.some((u) => u.agent_id === r.agentId)) continue;
+      list.push({ agent_id: r.agentId, agent_name: r.agentName, via: 'agent' });
+      byPathMap.set(r.path, list);
+    }
+    return byPathMap;
+  }
+
   async listing(workspaceId: string, repoId: string): Promise<ContextListing> {
     const repo = await this.cloneOf(workspaceId, repoId);
     const roots = resolveRoots(this.container.config.contextRoots);
@@ -90,6 +103,7 @@ export class ContextService {
     const candidates = checked.filter((c): c is Candidate => c !== null);
     const slice = candidates.slice(0, MAX_LISTED_FILES);
 
+    const usage = await this.usedByPath(workspaceId);
     const read = await mapLimit(slice, IO_CONCURRENCY, async (c): Promise<ContextDocument | null> => {
       const r = await files.readText(repo.clonePath!, c.path, MAX_CHECKOUT_FILE_BYTES);
       if (!r.ok) return null;
@@ -98,7 +112,7 @@ export class ContextService {
         type: docTypeOf(c.path),
         tokens: this.tokensOf(c.path, r.text),
         size_bytes: r.sizeBytes,
-        used_by: [],
+        used_by: usage.get(c.path) ?? [],
       };
     });
     const documents = read.filter((d): d is ContextDocument => d !== null);

@@ -307,4 +307,49 @@ export class AgentsRepository {
       );
     });
   }
+
+  /** The agent's own document paths in prompt order (position ascending). */
+  async contextPaths(agentId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ path: t.agentContextDocs.path })
+      .from(t.agentContextDocs)
+      .where(eq(t.agentContextDocs.agentId, agentId))
+      .orderBy(asc(t.agentContextDocs.position));
+    return rows.map((r) => r.path);
+  }
+
+  /**
+   * Every (path, agent) pair of the workspace's agents' own document lists. The
+   * (agent_id, path) key makes a pair unique, so a path never lists an agent twice.
+   */
+  async contextDocUsage(
+    workspaceId: string,
+  ): Promise<{ path: string; agentId: string; agentName: string }[]> {
+    return this.db
+      .selectDistinct({
+        path: t.agentContextDocs.path,
+        agentId: t.agents.id,
+        agentName: t.agents.name,
+      })
+      .from(t.agentContextDocs)
+      .innerJoin(t.agents, eq(t.agents.id, t.agentContextDocs.agentId))
+      .where(eq(t.agents.workspaceId, workspaceId))
+      .orderBy(asc(t.agentContextDocs.path), asc(t.agents.name), asc(t.agents.id));
+  }
+
+  /**
+   * Replace the agent's document list (positions 0…n-1) in one transaction. Locks the agent row
+   * first so parallel saves serialize. Never touches `agents.version` or `agent_versions`:
+   * attaching documents is not a config change.
+   */
+  async replaceContextPaths(agentId: string, paths: string[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.select({ id: t.agents.id }).from(t.agents).where(eq(t.agents.id, agentId)).for('update');
+      await tx.delete(t.agentContextDocs).where(eq(t.agentContextDocs.agentId, agentId));
+      if (paths.length === 0) return;
+      await tx
+        .insert(t.agentContextDocs)
+        .values(paths.map((path, position) => ({ agentId, position, path })));
+    });
+  }
 }

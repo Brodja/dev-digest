@@ -45,20 +45,53 @@ export const ContextDocumentContent = z.object({
 });
 export type ContextDocumentContent = z.infer<typeof ContextDocumentContent>;
 
+/** A clone-relative path with no traversal (shared by the document query and list saves). */
+const isCloneRelative = (p: string) =>
+  !p.startsWith('/') &&
+  !/^[a-zA-Z]:/.test(p) &&
+  !p.includes('\\') &&
+  !p.includes('\0') &&
+  !p.split('/').includes('..');
+
+const CLONE_RELATIVE_MESSAGE = 'path must be relative, without backslash, NUL or ".." segments';
+
 /** Query of GET /repos/:id/context/document — a clone-relative path, no traversal. */
 export const ContextDocumentQuery = z.object({
-  path: z
-    .string()
-    .min(1)
-    .max(500)
-    .refine(
-      (p) =>
-        !p.startsWith('/') &&
-        !/^[a-zA-Z]:/.test(p) &&
-        !p.includes('\\') &&
-        !p.includes('\0') &&
-        !p.split('/').includes('..'),
-      'path must be relative, without backslash, NUL or ".." segments',
-    ),
+  path: z.string().min(1).max(500).refine(isCloneRelative, CLONE_RELATIVE_MESSAGE),
 });
 export type ContextDocumentQuery = z.infer<typeof ContextDocumentQuery>;
+
+/** An attachable document path: clone-relative, at most 500 chars, ends with `.md`. */
+export const ContextListPath = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine(isCloneRelative, CLONE_RELATIVE_MESSAGE)
+  .refine((p) => p.endsWith('.md'), 'path must end with .md');
+export type ContextListPath = z.infer<typeof ContextListPath>;
+
+/** C-6 — a document an agent inherits from an active skill (empty until P3). */
+export const InheritedDoc = z.object({
+  path: z.string(),
+  skill_id: z.string().uuid(),
+  skill_name: z.string(),
+});
+export type InheritedDoc = z.infer<typeof InheritedDoc>;
+
+/** C-5 */
+export const AgentContextList = z.object({
+  agent_id: z.string().uuid(),
+  paths: z.array(z.string()),
+  inherited: z.array(InheritedDoc),
+  budget_tokens: z.number().int().min(1),
+});
+export type AgentContextList = z.infer<typeof AgentContextList>;
+
+/** C-8 — request body of a list save (agent or skill). */
+export const ContextListReplace = z.object({
+  paths: z
+    .array(ContextListPath)
+    .max(100)
+    .refine((ps) => new Set(ps).size === ps.length, 'paths must be unique'),
+});
+export type ContextListReplace = z.infer<typeof ContextListReplace>;

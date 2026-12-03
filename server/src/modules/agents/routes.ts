@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
+import { CiFailOn, ContextListReplace, Provider, ReviewStrategy } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
@@ -27,6 +27,8 @@ const VersionParams = z.object({
  *   GET    /agents/:id/skills       → linked skills (ordered, with per-agent `enabled`)
  *   PUT    /agents/:id/skills       → replace the whole ordered set { links: [{ skill_id, enabled }] }
  *   POST   /agents/:id/skills       → legacy: set/reorder by ids (keeps `enabled`) OR link one
+ *   GET    /agents/:id/context      → the agent's own document list (C-5)
+ *   PUT    /agents/:id/context      → replace it { paths } (no version bump)
  *   GET    /agents/:id/models       → dynamic model list for the agent's provider
  *   GET    /providers/:id/models    → dynamic model list for a provider (editor)
  */
@@ -184,6 +186,24 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
       );
       if (!links) throw new NotFoundError('Agent not found');
       return links;
+    },
+  );
+
+  app.get('/agents/:id/context', { schema: { params: IdParams } }, async (req) => {
+    const { workspaceId } = await getContext(app.container, req);
+    const list = await service.getContext(workspaceId, req.params.id);
+    if (!list) throw new NotFoundError('Agent not found');
+    return list;
+  });
+
+  app.put(
+    '/agents/:id/context',
+    { schema: { params: IdParams, body: ContextListReplace } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const list = await service.replaceContext(workspaceId, req.params.id, req.body.paths);
+      if (!list) throw new NotFoundError('Agent not found');
+      return list;
     },
   );
 

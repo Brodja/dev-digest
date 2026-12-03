@@ -35,6 +35,8 @@ const EnvSchema = z.object({
   // Project Context: globs (split on ';') that select the documents a repo shows. Unset → defaults
   // (`**/{specs,docs,insights}/**/*.md`, `**/INSIGHTS.md`).
   CONTEXT_DISCOVERY_ROOTS: z.string().optional(),
+  // Project Context: token budget for the documents injected into one run.
+  CONTEXT_BUDGET_TOKENS: z.coerce.number().int().positive().default(16000),
   API_PORT: z.coerce.number().int().default(3001),
   // S2 (security hardening) — the API has no authentication, so it
   // binds to loopback by default. Binding anything wider (e.g. 0.0.0.0 inside
@@ -90,6 +92,8 @@ export type AppConfig = {
   promptLogVerbose: boolean;
   /** Project Context discovery globs; empty = use the module defaults. */
   contextRoots: string[];
+  /** Token budget for the Project Context block of one run. */
+  contextBudgetTokens: number;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -125,5 +129,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .split(';')
       .map((g) => g.trim())
       .filter((g) => g.length > 0),
+    contextBudgetTokens: parsed.CONTEXT_BUDGET_TOKENS,
   };
 }

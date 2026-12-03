@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 
-/** Project Context data access: reads `repos` only. Workspace-scoped. */
+/** Project Context data access: reads `repos`. Workspace-scoped. */
 export class ContextRepository {
   constructor(private db: Db) {}
 

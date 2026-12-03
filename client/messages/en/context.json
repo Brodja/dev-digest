@@ -35,5 +35,9 @@
     "loading": "Loading document…",
     "notFound": "This document was not found in the clone. It may have been removed or renamed.",
     "loadError": "Couldn’t load document"
+  },
+  "usedBy": {
+    "button": "Used by {count, plural, one {# agent} other {# agents}}",
+    "menuLabel": "Agents using this document"
   }
 }

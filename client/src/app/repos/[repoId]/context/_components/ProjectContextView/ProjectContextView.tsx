@@ -11,8 +11,9 @@ import { RepoNotFound } from "@/components/repo-not-found";
 import { useContextListing, useRefreshContext } from "@/lib/hooks/context";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { DocumentList } from "./DocumentList";
-import { DocumentPreview } from "./DocumentPreview";
+import { DocumentPreview } from "@/components/DocumentPreview";
 import { formatTokens } from "./helpers";
+import { UsedByMenu } from "./UsedByMenu";
 import { s } from "./styles";
 
 export function ProjectContextView({ repoId }: { repoId: string }) {
@@ -76,7 +77,16 @@ export function ProjectContextView({ repoId }: { repoId: string }) {
             )}
             <div style={s.body}>
               <DocumentList documents={data.documents} selected={selected} onSelect={setSelected} />
-              <DocumentPreview repoId={repoId} path={selected} onRefresh={() => void refresh()} />
+              <DocumentPreview
+                repoId={repoId}
+                path={selected}
+                onRefresh={() => void refresh()}
+                headerExtra={
+                  selected ? (
+                    <UsedByMenu usedBy={data.documents.find((d) => d.path === selected)?.used_by ?? []} />
+                  ) : undefined
+                }
+              />
             </div>
             <div style={s.footer}>
               <span>{t("footer", { count: data.documents.length, tokens: formatTokens(data.total_tokens) })}</span>

@@ -46,6 +46,7 @@
     "tabs": {
       "config": "Config",
       "skills": "Skills",
+      "context": "Context",
       "evals": "Evals",
       "stats": "Stats",
       "ci": "CI"
@@ -104,6 +105,30 @@
     "untrusted": "untrusted",
     "loadError": "Could not load this agent's skills.",
     "saveFailed": "Could not save the skill links — your change was undone. {message}"
+  },
+  "context": {
+    "title": "Context",
+    "attachedCount": "{attached} of {total} attached",
+    "filterPlaceholder": "Filter documents…",
+    "orderHint": "Order matters — attached documents go into the prompt in this order. Drag to reorder.",
+    "noMatch": "No documents match “{q}”.",
+    "noDocuments": "No documents found in this repository.",
+    "noRepo": "Add or clone a repository to attach its documents. The attached paths are listed as not in a repository.",
+    "drag": "Drag to reorder",
+    "reorder": "Reorder {path} — the arrow keys move it up or down",
+    "moveUp": "Move up {path}",
+    "moveDown": "Move down {path}",
+    "preview": "Preview",
+    "previewOf": "Preview {path}",
+    "previewTitle": "Document preview",
+    "notInRepo": "not in {repo}",
+    "notInRepoHint": "Reviews of this repository's pull requests skip this document because it is not in the repository.",
+    "tokens": "{count} tokens",
+    "footerTotal": "≈ {tokens} tokens",
+    "footerNote": "Injected as an untrusted block (## Project context) into every run",
+    "budgetWarning": "These documents exceed the budget of {budget} tokens — documents past it are skipped at run time.",
+    "loadError": "Could not load this agent's documents.",
+    "saveFailed": "Could not save the document list — your change was undone. {message}"
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

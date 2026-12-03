@@ -1,6 +1,7 @@
 import type { Container } from '../../platform/container.js';
 import type {
   Agent,
+  AgentContextList,
   AgentListItem,
   AgentSkillLink,
   AgentVersion,
@@ -207,6 +208,34 @@ export class AgentsService {
   }
 
   /** 422 unless every id is unique and belongs to a skill of this workspace. */
+  private async contextList(agentId: string): Promise<AgentContextList> {
+    return {
+      agent_id: agentId,
+      paths: await this.repo.contextPaths(agentId),
+      inherited: [],
+      budget_tokens: this.container.config.contextBudgetTokens,
+    };
+  }
+
+  /** GET /agents/:id/context — the agent's own document list. undefined → 404. */
+  async getContext(workspaceId: string, agentId: string): Promise<AgentContextList | undefined> {
+    const agent = await this.repo.getById(workspaceId, agentId);
+    if (!agent) return undefined;
+    return this.contextList(agentId);
+  }
+
+  /** PUT /agents/:id/context — replace the whole ordered list; no version bump. undefined → 404. */
+  async replaceContext(
+    workspaceId: string,
+    agentId: string,
+    paths: string[],
+  ): Promise<AgentContextList | undefined> {
+    const agent = await this.repo.getById(workspaceId, agentId);
+    if (!agent) return undefined;
+    await this.repo.replaceContextPaths(agentId, paths);
+    return this.contextList(agentId);
+  }
+
   private async assertSkillsUsable(workspaceId: string, skillIds: string[]): Promise<void> {
     const duplicates = [...new Set(skillIds.filter((id, i) => skillIds.indexOf(id) !== i))];
     if (duplicates.length > 0) {

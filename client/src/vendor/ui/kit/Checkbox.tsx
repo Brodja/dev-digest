@@ -6,10 +6,13 @@ export function Checkbox({
   checked,
   onChange,
   label,
+  ariaLabel,
 }: {
   checked: boolean;
   onChange?: (v: boolean) => void;
   label?: React.ReactNode;
+  /** Accessible name for a checkbox without a visible label. */
+  ariaLabel?: string;
 }) {
   return (
     <label
@@ -26,6 +29,7 @@ export function Checkbox({
         type="button"
         role="checkbox"
         aria-checked={checked}
+        aria-label={ariaLabel}
         onClick={() => onChange?.(!checked)}
         style={{
           width: 16,

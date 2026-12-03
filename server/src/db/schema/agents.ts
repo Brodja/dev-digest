@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, jsonb, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, boolean, jsonb, primaryKey, unique } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces, users } from './core';
 import { skills } from './skills';
@@ -63,4 +63,21 @@ export const agentSkills = pgTable(
     enabled: boolean('enabled').notNull().default(true),
   },
   (t) => ({ pk: primaryKey({ columns: [t.agentId, t.skillId] }) }),
+);
+
+// Project Context: the documents an agent attaches, in prompt order. `path` is a repo-relative
+// path, not a FK — the list outlives any repo (specs/2026-12-03-project-context.md AC-35).
+export const agentContextDocs = pgTable(
+  'agent_context_docs',
+  {
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    path: text('path').notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.agentId, t.position] }),
+    uniquePath: unique('agent_context_docs_agent_id_path_unique').on(t.agentId, t.path),
+  }),
 );
