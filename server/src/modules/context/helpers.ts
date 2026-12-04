@@ -71,6 +71,32 @@ export function byPath(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/**
+ * Budget gate (AC-40). Takes the documents in order and keeps each one only if
+ * the tokens kept so far plus its own stay at or below `budget`; one that would
+ * pass it is dropped whole and the next one is still tried (EC-5, EC-6). No
+ * special case for an empty document: its tokens are those of its wrapper
+ * block, counted like any other (EC-15). Returns the kept and the dropped
+ * items, each in input order.
+ */
+export function fitBudget<T extends { tokens: number }>(
+  items: readonly T[],
+  budget: number,
+): { kept: T[]; overBudget: T[] } {
+  const kept: T[] = [];
+  const overBudget: T[] = [];
+  let sum = 0;
+  for (const item of items) {
+    if (sum + item.tokens <= budget) {
+      kept.push(item);
+      sum += item.tokens;
+    } else {
+      overBudget.push(item);
+    }
+  }
+  return { kept, overBudget };
+}
+
 /** Map with at most `limit` calls in flight; keeps input order. */
 export async function mapLimit<T, R>(
   items: readonly T[],

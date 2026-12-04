@@ -238,6 +238,18 @@ describe('AC-7 tokens', () => {
     const d = await makeService().document('w', REPO_ID, 'docs/t.md');
     expect(d.tokens).toBe(expected);
   });
+
+  it('H25 EC-15: a 0-byte document counts the tokens of its empty block (> 0), in the listing, its total and the document read', async () => {
+    put('docs/empty.md', '');
+    const expected = renderProjectContextBlock({ path: 'docs/empty.md', text: '' }).length; // stub: 1 token per char
+    expect(expected).toBeGreaterThan(0);
+    const l = await makeService().listing('w', REPO_ID);
+    expect(l.documents.map((d) => [d.path, d.size_bytes, d.tokens])).toEqual([['docs/empty.md', 0, expected]]);
+    expect(l.total_tokens).toBe(expected);
+    const d = await makeService().document('w', REPO_ID, 'docs/empty.md');
+    expect(d.tokens).toBe(expected);
+    expect(d.content).toBe('');
+  });
 });
 
 describe('AC-8 / EC-14 cap at 500', () => {

@@ -14,6 +14,8 @@ import { ToolCallRow } from "../ToolCallRow";
 import { PromptBlock } from "../PromptBlock";
 import { SkillsBlock } from "../SkillsBlock";
 import { IntentBlock } from "../IntentBlock";
+import { ProjectContextBlock } from "../ProjectContextBlock";
+import { SpecsRead } from "../SpecsRead";
 import { FindingsSection } from "../FindingsSection";
 import { Row, Stat } from "../atoms";
 import { RunCostBadge } from "@/components/RunCostBadge";
@@ -76,17 +78,7 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
             <span>{t("trace.config.items", { count: trace.memory_pulled.length })}</span>
           </Row>
           <Row label={t("trace.config.specsRead")}>
-            <div style={s.specsWrap}>
-              {trace.specs_read.length === 0 ? (
-                <span style={s.specsNone}>{t("trace.config.none")}</span>
-              ) : (
-                trace.specs_read.map((sp, i) => (
-                  <span key={i} className="mono" style={s.spec}>
-                    {sp}
-                  </span>
-                ))
-              )}
-            </div>
+            <SpecsRead read={trace.specs_read} skipped={trace.specs_skipped} />
           </Row>
         </div>
       </TraceSection>
@@ -131,7 +123,11 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
           <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
         )}
         {trace.prompt_assembly.specs != null && (
-          <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} />
+          <ProjectContextBlock
+            text={trace.prompt_assembly.specs}
+            tokens={trace.prompt_assembly.specs_tokens}
+            calls={trace.tool_calls.length}
+          />
         )}
         {trace.prompt_assembly.callers != null && (
           <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} />

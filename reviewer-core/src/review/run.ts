@@ -7,7 +7,7 @@ import type {
   UnifiedDiff,
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt, type IntentBlock, type SkillBlock } from '../prompt.js';
+import { assemblePrompt, type IntentBlock, type ProjectContextDoc, type SkillBlock } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 
@@ -24,7 +24,7 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
  *
  * Skills / memory / specs are RESOLVED here: the caller turns linked skills into
  * SkillBlocks (name + description + body + trusted, from the DB in the studio)
- * and memory/specs into strings.
+ * and memory into strings and the attached documents into { path, text } specs.
  */
 
 /** Default map-reduce threshold (matches the server's FILE_MAP_THRESHOLD_LINES). */
@@ -57,8 +57,8 @@ export interface ReviewInput {
   skills?: SkillBlock[];
   /** Curated memory items. */
   memory?: string[];
-  /** Project-context spec chunks (untrusted; delimiter-wrapped downstream). */
-  specs?: string[];
+  /** Project-context documents in prompt order (untrusted; one delimiter-wrapped block each, with a path). */
+  specs?: ProjectContextDoc[];
   /**
    * Optional callers-of-changed-symbols digest (T1.3). Untrusted; rendered
    * before the diff section. Empty/undefined → section omitted.

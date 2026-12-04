@@ -16,6 +16,13 @@ export interface PromptLogSection {
   sha256?: string;
 }
 
+/** NFR-4: how many documents a run sent and skipped, and the tokens of the whole block. */
+export interface ProjectContextLog {
+  sent: number;
+  skipped: number;
+  tokens: number;
+}
+
 export interface PromptLogRecord {
   correlationId: string;
   runId: string;
@@ -25,6 +32,8 @@ export interface PromptLogRecord {
   model: string;
   sections: PromptLogSection[];
   total_tokens: number;
+  /** Project-context counts (never document text); present only when the agent had a document list. */
+  project_context?: ProjectContextLog;
   /** Verbose (development + PROMPT_LOG_VERBOSE) only. */
   verbose?: {
     mode: string;
@@ -42,6 +51,8 @@ export interface PromptLogInput {
   assembly: PromptAssembly;
   diff: UnifiedDiff;
   skills: TraceSkill[];
+  /** Omit when the agent has no document list: the record then stays as before. */
+  projectContext?: ProjectContextLog;
   mode: string;
   countTokens: (text: string) => number;
   verbose: boolean;
@@ -87,6 +98,15 @@ export function buildPromptLog(input: PromptLogInput): PromptLogRecord {
     sections,
     // The two messages actually sent: system + the assembled user message.
     total_tokens: countTokens(assembly.system) + countTokens(assembly.user),
+    ...(input.projectContext
+      ? {
+          project_context: {
+            sent: input.projectContext.sent,
+            skipped: input.projectContext.skipped,
+            tokens: input.projectContext.tokens,
+          },
+        }
+      : {}),
   };
 
   if (verbose) {

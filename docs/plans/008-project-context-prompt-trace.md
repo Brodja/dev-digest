@@ -76,7 +76,7 @@ flowchart LR
 - **Depends on:** T1, T2; Plan 007 (`contextPaths`, `contextBudgetTokens`)
 - **Skills:** onion-architecture, security
 - **INSIGHTS:** server 2026-11-30 (`review.prompt` after the engine), 2026-12-03 (CRLF)
-- **Steps:** 1. Pure `fitBudget`: in order, add while sum + own ≤ budget, else `over_budget`, keep trying; 0-byte → 0 tokens, sent (EC-15). 2. `ContextService.forRun`: no clone → all `missing`; else `cloneFiles.readText` (2 MiB), fail reason as is; tokens by `tokensOf`; budget from config; read `{ path, type: docTypeOf, tokens, via: 'agent' }`. 3. `container.context` getter. 4. `runOneAgent`, in the try after skills: `this.agents.contextPaths` → `forRun(repo.clonePath, …)`; non-empty list → Live log "Project context: <n> document(s), <T> tokens, <k> skipped"; `specs` only if not empty. 5. Trace: `specs_read`, `specs_skipped`, `specs_tokens` (count of `assembly.specs`, else null). 6. `buildPromptLog`: optional `project_context { sent, skipped, tokens }`.
+- **Steps:** 1. Pure `fitBudget`: in order, add while sum + own ≤ budget, else `over_budget`, keep trying; 0-byte → counted like any other: the tokens of its wrapper block, sent (EC-15, AC-7). 2. `ContextService.forRun`: no clone → all `missing`; else `cloneFiles.readText` (2 MiB), fail reason as is; tokens by `tokensOf`; budget from config; read `{ path, type: docTypeOf, tokens, via: 'agent' }`. 3. `container.context` getter. 4. `runOneAgent`, in the try after skills: `this.agents.contextPaths` → `forRun(repo.clonePath, …)`; non-empty list → Live log "Project context: <n> document(s), <T> tokens, <k> skipped"; `specs` only if not empty. 5. Trace: `specs_read`, `specs_skipped`, `specs_tokens` (count of `assembly.specs`, else null). 6. `buildPromptLog`: optional `project_context { sent, skipped, tokens }`.
 - **Acceptance:** - [ ] no new model call - [ ] list read once, before the engine - [ ] no document text in logs
 - **Verify:** `pnpm -C server exec vitest run test/prompt-log.test.ts test/context-service.test.ts`
 
@@ -126,7 +126,7 @@ flowchart LR
   - **H22** C-9 · int · `specs_read` item field by field
   - **H23** C-10 · int · `specs_skipped` field by field, four reasons
   - **H24** C-11 · int · `specs_tokens` = count of `specs`; null without documents
-  - **H25** AC-36 (EC-15) · unit · `tokensOf` of a 0-byte document = 0; `fitBudget` with a full budget still sends it
+  - **H25** AC-36 (EC-15) · unit · `tokensOf` of a 0-byte document = the tokens of its empty wrapper block (> 0, no special case; listing, `specs_read` and the budget agree); `fitBudget` with a full budget still sends it
 - reviewers: rule vs `INJECTION_GUARD`, run reads inside the clone, no text in logs. plan-verifier: the spec, §2, §13.
 
 ## 11. Risks & mitigations
@@ -140,6 +140,7 @@ flowchart LR
   - 2026-12-03 — Q: execution mode → A: "Single-agent (Рекомендовано)" → T1…T4
   - 2026-12-03 — Q: AC-49 live check → A: "Окремий фікстур-репо (Рекомендовано)", one deepseek-v4-flash run, screenshots → T3, H14
   - 2026-12-03 — Q: interpretations → A: "Прийняти всі (Рекомендовано)": AC-45 `<T>` = sum of sent tokens; no root filter at run time; `specs_skipped` always set, `specs_tokens` null if none sent (T3); `specs` now `{ path, text }[]` (T1, T2)
+  - 2026-12-04 — Q: tokens of a 0-byte document (found by plan-verifier / test-writer in the /run-plan run) → A: "Fix per AC-7": counted like any other, the tokens of its wrapper block, no special case; "0 tokens for a 0-byte file" came from the cross-review and contradicted AC-7, the spec wins → T3 step 1, H25
 - Cross-model review: Qwen3.7-Plus — 2 major, 4 minor; прийнято 6 (major 1 — посилено наявну нейтралізацію)
 - **Back to spec-creator:** none.
 

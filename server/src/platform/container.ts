@@ -37,6 +37,7 @@ import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { SkillsService } from '../modules/skills/service.js';
 import { IntentService } from '../modules/intent/service.js';
+import { ContextService } from '../modules/context/service.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
@@ -95,6 +96,7 @@ export class Container {
   private _reviewRepo?: ReviewRepository;
   private _skills?: SkillsService;
   private _intent?: IntentService;
+  private _context?: ContextService;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -148,6 +150,15 @@ export class Container {
    */
   get intent(): IntentService {
     return (this._intent ??= new IntentService(this));
+  }
+
+  /**
+   * Project Context service (specs/2026-12-03-project-context.md). Shared so a review
+   * run reads an agent's attached documents (`context.forRun`) without importing the
+   * context module.
+   */
+  get context(): ContextService {
+    return (this._context ??= new ContextService(this));
   }
 
   /**

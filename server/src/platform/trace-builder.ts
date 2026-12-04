@@ -5,6 +5,7 @@ import type {
   RunStats,
   RunTrace,
   ToolCall,
+  TraceSpecRead,
 } from '@devdigest/shared';
 import { RunTrace as RunTraceSchema } from '@devdigest/shared';
 
@@ -30,7 +31,7 @@ export interface BuildTraceInput {
   toolCalls: ToolCall[];
   rawOutput: string;
   memoryPulled: MemoryPulled[];
-  specsRead: string[];
+  specsRead: TraceSpecRead[];
   log: RunLogLine[];
 }
 
