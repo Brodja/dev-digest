@@ -150,27 +150,27 @@ export type SkillContextList = z.infer<typeof SkillContextList>;
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-29 | T2, T4 | H9 (unit, int) | — |
-| AC-32 | T1 | H19 (int) | — |
-| AC-35 | T1 | H20 (int) | — |
-| AC-37 | T2 | H21 (int) | — |
-| AC-45 | T2 | H10 (int) | — |
-| AC-46 | T2 | H11 (int) | — |
-| AC-51 | T1, T3, T5 | H1 (unit) | — |
-| AC-52 | T5 | H2 (unit) | — |
-| AC-53 | T1 | H3 (int) | — |
-| AC-54 | T2 | H4, H22 (int) | — |
-| AC-55 | T2 | H5 (int) | — |
-| AC-56 | T2, T4 | H6 (unit) | — |
-| AC-57 | T2 | H7 (int) | — |
-| AC-58 | T1, T2 | H8 (int) | — |
-| NFR-1 | T2 | H12 (int) | — |
-| NFR-6 | T3, T5 | H13 (unit) | — |
-| NFR-7 | T3, T4, T5 | H14 (unit) | — |
-| NFR-8 | T1 | H15 (check) | — |
-| C-3 | T2 | H16, H22 (int) | — |
-| C-6 | T2 | H17 (int) | — |
-| C-7 | T1, T3 | H18 (int) | — |
-| C-8 | T1, T3 | H19 (int) | — |
-| U-3 | T3, T5 | H1 (via AC-26) | — |
-| U-5 | T1 | H19 (via AC-32) | — |
+| AC-29 | T2, T4 | H9 (unit, int) | 75ebb13 |
+| AC-32 | T1 | H19 (int) | 75ebb13 |
+| AC-35 | T1 | H20 (int) | 75ebb13 |
+| AC-37 | T2 | H21 (int) | 75ebb13 |
+| AC-45 | T2 | H10 (int) | 75ebb13 |
+| AC-46 | T2 | H11 (int) | 75ebb13 |
+| AC-51 | T1, T3, T5 | H1 (unit) | 75ebb13 |
+| AC-52 | T5 | H2 (unit) | 75ebb13 |
+| AC-53 | T1 | H3 (int) | 75ebb13 |
+| AC-54 | T2 | H4, H22 (int) | 75ebb13 |
+| AC-55 | T2 | H5 (int) | 75ebb13 |
+| AC-56 | T2, T4 | H6 (unit) | 75ebb13 |
+| AC-57 | T2 | H7 (int) | 75ebb13 |
+| AC-58 | T1, T2 | H8 (int) | 75ebb13 |
+| NFR-1 | T2 | H12 (int) | 75ebb13 |
+| NFR-6 | T3, T5 | H13 (unit) | 75ebb13 |
+| NFR-7 | T3, T4, T5 | H14 (unit) | 75ebb13 |
+| NFR-8 | T1 | H15 (check) | 75ebb13 |
+| C-3 | T2 | H16, H22 (int) | 75ebb13 |
+| C-6 | T2 | H17 (int) | 75ebb13 |
+| C-7 | T1, T3 | H18 (int) | 75ebb13 |
+| C-8 | T1, T3 | H19 (int) | 75ebb13 |
+| U-3 | T3, T5 | H1 (via AC-26) | 75ebb13 |
+| U-5 | T1 | H19 (via AC-32) | 75ebb13 |
