@@ -90,6 +90,39 @@ export function formatCheck({ pkg, kind, exit, summary, cls, log = '' }, max = 5
   return out;
 }
 
+/**
+ * The outcome of one §9 non-vitest check (see plan.mjs `extraChecks`) against what the plan expects of it.
+ * PASS / FAIL when the plan states an expectation (`prints nothing`, `0 errors, ≤ 20 warnings`); INFO when it
+ * states none and the command exited 0 (the output is shown, the verifier judges it); FAIL on a non-zero exit.
+ */
+export function judgeCheck(expect, { exit, stdout = '', stderr = '' }) {
+  const out = String(stdout).replace(ANSI, '').trim();
+  const err = String(stderr).replace(ANSI, '').trim();
+  const lines = out ? out.split(/\r?\n/).length : 0;
+  if (expect?.kind === 'empty') {
+    if (exit === 0 && !out) return { verdict: 'PASS', detail: 'printed nothing' };
+    return { verdict: 'FAIL', detail: out ? `${lines} output line${lines === 1 ? '' : 's'}, first: ${firstLine(out, 100)}` : `exit ${exit}: ${firstLine(err, 100)}` };
+  }
+  if (expect?.kind === 'violations') {
+    const m = `${out}\n${err}`.match(/\((\d+) errors?, (\d+) warnings?\)/);
+    const none = /no dependency violations/i.test(out);
+    if (!m && !none) return { verdict: 'FAIL', detail: `no violations summary in the output (exit ${exit}): ${firstLine(err || out, 100)}` };
+    const [errors, warnings] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+    const ok = errors <= expect.errors && (expect.warnings == null || warnings <= expect.warnings);
+    const limit = `allowed ≤ ${expect.errors} errors${expect.warnings == null ? '' : `, ≤ ${expect.warnings} warnings`}`;
+    return { verdict: ok ? 'PASS' : 'FAIL', detail: `${errors} errors, ${warnings} warnings (${limit})` };
+  }
+  if (exit !== 0) return { verdict: 'FAIL', detail: `exit ${exit}: ${firstLine(err || out, 100)}` };
+  return { verdict: 'INFO', detail: out ? `${lines} output line${lines === 1 ? '' : 's'}, first: ${firstLine(out, 100)}` : 'no output' };
+}
+
+/** One line per extra check: `§9 check PASS  H21 NFR-8 · <command> — <detail>`; NOT RUN says why. */
+export function formatExtra({ cmd, hs = [], ids = [], verdict, detail }) {
+  const who = [...hs, ...ids.filter((id) => !/^H\d+$/.test(id))].join(' ') || '—';
+  const shown = cmd ? (cmd.length > 90 ? `${cmd.slice(0, 89)}…` : cmd) : 'no command';
+  return cap(`§9 check ${verdict.padEnd(7)} ${who} · ${shown} — ${detail}`, 260);
+}
+
 /** Two `{ path: hash }` snapshots → what changed between them (`removed` = reverted or deleted). */
 export function diffSnapshots(prev, cur) {
   const changed = [];

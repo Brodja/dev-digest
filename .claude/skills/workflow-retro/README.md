@@ -131,6 +131,10 @@ Worth adding when the ledger has a few rows:
 - Default mode has no split and no cost; the main session's tokens only come from `deep`.
 - Durations of background agents include time they spent waiting on their own children.
 - Check detection is by command text; a check run through a script with another name is not counted.
+- `summary.md`'s *Result* counts are read as numbers from the line (`PASS 28`); a count the line does not
+  give (`PASS all (…)`) is counted from the requirement table's `Status` column (PASS, PARTIAL, MISSING,
+  MANUAL; `COMPLETE (manual pending)` = only MANUAL rows left), else shown as `—` (retro of /run-plan 009:
+  the report printed `PASS NaN · PARTIAL NaN`).
 - Keyword counts in final reports are counts, not verdicts: without a labelled number, a report that says
   "no CRITICAL" counts 1 (a labelled `CRITICAL 0` counts 0 since 2026-12-03, retro of /run-plan 006).
 

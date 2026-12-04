@@ -161,10 +161,12 @@ A test that cannot fail proves nothing. For every new test:
 
 ## Report
 
-Your final message goes to the caller: this template, at most 30 lines. **Group the H items:** one row
-per test file with every H item it covers (`H1, H3, H4`), the riskiest "would fail if" of the file and
-the bite checks as `n/n`; an H item gets a row of its own only when it has a bug, a failed bite check or
-is not covered. Never list a PASS H item twice.
+Your final message goes to the caller: this template, at most 30 lines. **One line per test file:** one
+table row with every H item the file covers (`H1, H3, H4`), the riskiest "would fail if" of the file
+(one clause, ≤ 15 words) and the bite checks as `n/n` — no line break inside a row, no second line for a
+test, no per-test list. An H item gets a row of its own only when it has a bug, a failed bite check or is
+not covered. Never list a PASS H item twice. *Bugs found* and *Not covered*: one line per item, the rest
+under "+n more — see the run's logs".
 
 ```markdown
 ## Test report — Plan NNN (<side> · <H-items or brief scope>)

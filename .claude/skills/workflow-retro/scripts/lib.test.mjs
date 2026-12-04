@@ -17,8 +17,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseJsonl, normPath, relPath, commandLabel, usageOf, priceFor, costOf, parseNotifications, activeMs,
-  maxConcurrency, specIds, planTraceIds, analyzeRunPlan, analyzeTranscript, isBiteCommand, parseSummaryResult, reportStatus, flagCounts, buildSession, suggest,
-  ledgerRow, fmtDur, fmtTok, OUTSIDE,
+  maxConcurrency, specIds, planTraceIds, analyzeRunPlan, analyzeTranscript, isBiteCommand, parseSummaryResult, summaryTableCounts, reportStatus, flagCounts, buildSession, suggest,
+  ledgerRow, formatReport, fmtDur, fmtTok, OUTSIDE,
 } from './lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -101,10 +101,51 @@ describe('helpers', () => {
   });
   test('spec IDs, summary Result line, formatting', () => {
     assert.deepEqual(specIds('AC-1 AC-2 AC-1 NFR-1 C-3 U-1 U-2'), { AC: 2, NFR: 1, C: 1, U: 2 });
-    assert.deepEqual(parseSummaryResult('**Result:** COMPLETE — PASS 7 · PARTIAL 0 · MISSING 0 · open findings 0 · rounds 0/2'), { status: 'COMPLETE', pass: 7, partial: 0, missing: 0, openFindings: 0, rounds: 0, roundsMax: 2 });
+    assert.deepEqual(parseSummaryResult('**Result:** COMPLETE — PASS 7 · PARTIAL 0 · MISSING 0 · open findings 0 · rounds 0/2'), { status: 'COMPLETE', manualPending: false, pass: 7, partial: 0, missing: 0, manual: null, openFindings: 0, rounds: 0, roundsMax: 2 });
     assert.equal(parseSummaryResult('no result'), null);
     assert.equal(fmtDur(3_725_000), '1h02m');
     assert.equal(fmtTok(1_234_567), '1.23M');
+  });
+  describe('summary.md without counts in the Result line (retro 009: "PASS NaN · PARTIAL NaN")', () => {
+    const table = [
+      '| Req | Tasks | Tests | Status | Open |',
+      '|-----|-------|-------|--------|------|',
+      '| AC-1 | T1 done | `a.test.ts` | PASS | — |',
+      '| AC-2 | T1 done | `a.test.ts` | PASS | — |',
+      '| AC-3 | T2 done | — | PARTIAL | V:AC-3 |',
+      '| AC-4 | T2 done | manual (stack) | **MANUAL** | — |',
+      '| NFR-1 | T2 done | `b | c.test.ts` | MISSING (no test) | V:NFR-1 |',
+    ].join('\n');
+    test('table counts: the Status column only, a note after the word is fine, other tables are not read', () => {
+      assert.deepEqual(summaryTableCounts(table), { pass: 2, partial: 1, missing: 1, manual: 1 });
+      assert.equal(summaryTableCounts('| Req | Tasks |\n|---|---|\n| AC-1 | PASS |'), null, 'no Status header');
+      assert.equal(summaryTableCounts('## s\n**Result:** COMPLETE'), null);
+      assert.equal(summaryTableCounts(`${table}\n\n| File | Status |\n|---|---|\n| x | modified |`).pass, 2, 'a later table with another Status column adds no PASS');
+    });
+    test('"PASS all (…)" with no table: null, not NaN', () => {
+      const r = parseSummaryResult('**Result:** COMPLETE — PASS all (49 listed + 2 PARTIAL closed by my own evidence run) · MISSING 0 · open findings 0 · rounds 0/2');
+      assert.deepEqual([r.status, r.pass, r.partial, r.missing, r.openFindings], ['COMPLETE', null, null, 0, 0]);
+    });
+    test('no counts in the line: the table gives them; a number in the line wins', () => {
+      const r = parseSummaryResult(`## x\n**Result:** INCOMPLETE — rounds 1/2\n${table}`);
+      assert.deepEqual([r.pass, r.partial, r.missing, r.manual], [2, 1, 1, 1]);
+      const w = parseSummaryResult(`**Result:** INCOMPLETE — PASS 9 · PARTIAL 0 · MISSING 0 · rounds 1/2\n${table}`);
+      assert.deepEqual([w.pass, w.partial], [9, 0]);
+    });
+    test('COMPLETE (manual pending): status COMPLETE, MANUAL rows counted', () => {
+      const r = parseSummaryResult(`**Result:** COMPLETE (manual pending) — PASS 3 · PARTIAL 0 · MISSING 0 · open findings 0 · rounds 0/2\n${table}`);
+      assert.equal(r.status, 'COMPLETE');
+      assert.equal(r.manualPending, true);
+      assert.equal(r.manual, 1);
+    });
+    test('the report prints "—" for a count it does not have and never NaN', () => {
+      const rp = analyzeRunPlan({ state: { nnn: '009' }, summary: '**Result:** COMPLETE — PASS all (49 listed) · MISSING 0 · open findings 0 · rounds 0/2', spec: '', plan: '' });
+      const out = formatReport({ s: null, rp, sessionId: null, suggestions: [] });
+      assert.match(out, /\*\*Result:\*\* COMPLETE — PASS — · PARTIAL — · MISSING 0 · open findings 0 · rounds 0\/2/);
+      assert.ok(!out.includes('NaN'));
+      const manual = analyzeRunPlan({ state: { nnn: '009' }, summary: `**Result:** COMPLETE (manual pending) — rounds 0/2\n${table}`, spec: '', plan: '' });
+      assert.match(formatReport({ s: null, rp: manual, sessionId: null, suggestions: [] }), /\*\*Result:\*\* COMPLETE \(manual pending\) — PASS 2 · PARTIAL 1 · MISSING 1 · MANUAL 1 · open findings — · rounds 0\/2/);
+    });
   });
 });
 

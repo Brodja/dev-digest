@@ -7,9 +7,11 @@
 //   baseline [--packages a,b] [--it]   typecheck + unit tests of the packages → .run-plan/<id>/baseline.json
 //   related  (--tasks T1,T2 | --files <f…> | --changed | --delta) [--it]
 //                                      per package: typecheck + `vitest related` on the changed files
-//   full     [--packages a,b] [--it]   per package: typecheck + the whole unit suite (fresh §9 evidence)
+//   full     [--packages a,b] [--it]   per package: typecheck + the whole unit suite, then the plan's other §9
+//                                      checks (read-only git diffs, depcruise, check-type H items) — fresh §9 evidence
 //   changed                            files changed since the run started (minus the files dirty at start)
-//   owns     [--tasks T1,T2] [--allow-tests]   changed files no task's Owns covers (exit 1 if any)
+//   owns     [--tasks T1,T2] [--allow-tests]   changed files no task's Owns covers (exit 1 if any);
+//                                      --allow-tests also lets test paths and <package>/INSIGHTS.md through
 //   snapshot                           content hashes of the changed files → snapshots/<n>.json
 //   delta                              files changed since the last snapshot
 //
@@ -21,7 +23,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ownedBy, untraced, packagesOf, normPath } from './plan.mjs';
-import { parseVitestJson, parseTsc, classify, formatCheck, diffSnapshots } from './results.mjs';
+import { parseVitestJson, parseTsc, classify, formatCheck, diffSnapshots, judgeCheck, formatExtra } from './results.mjs';
 import { ROOT, rel, git, loadPlan, runDir, readJson, writeJson, die as dieWith } from './io.mjs';
 
 const die = (msg) => dieWith('checks', msg);
@@ -169,13 +171,39 @@ function runVitest(ctx, pkg, tag, { files = null, it = false } = {}) {
   };
 }
 
+/**
+ * One §9 check that is not a typecheck or unit suite (plan.mjs `extraChecks`): read-only git or depcruise,
+ * run without a shell (git) or through pnpm's shim (depcruise, arguments already vetted). The output goes to
+ * logs/; the verdict is judged against what the plan says it must show.
+ */
+function runExtra(ctx, check, tag, i) {
+  if (check.skip) return { ...check, verdict: 'NOT RUN', detail: check.skip, log: '' };
+  const [exe, ...args] = check.argv;
+  const viaShell = exe === 'pnpm'; // pnpm is a .cmd shim on Windows
+  const r = viaShell
+    ? spawnSync(check.argv.join(' '), { cwd: ROOT, shell: true, encoding: 'utf8', maxBuffer: 256 << 20, timeout: 300_000 })
+    : spawnSync(exe, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20, timeout: 300_000 });
+  const stdout = (r.stdout ?? '').replace(/\r/g, '');
+  const stderr = `${(r.stderr ?? '').replace(/\r/g, '')}${r.error ? `\n${r.error.message}` : ''}`;
+  const log = path.join(ctx.dir, 'logs', `${tag}-check-${i + 1}.log`);
+  fs.writeFileSync(log, `$ ${check.cmd}\n${stdout}${stderr}`);
+  const j = judgeCheck(check.expect, { exit: r.status ?? 1, stdout, stderr });
+  return { ...check, ...j, log: rel(log) };
+}
+
+/** The plan's non-vitest §9 checks, run now (only `full` does this: it is the verifier's evidence). */
+function runExtras(ctx) {
+  const tag = stamp();
+  return (ctx.plan?.s9.checks ?? []).map((c, i) => runExtra(ctx, c, tag, i));
+}
+
 // ------------------------------------------------------------------------------------ reporting
 
 function baselineKeys(ctx, pkg, kind) {
   return readJson(path.join(ctx.dir, 'baseline.json'), null)?.packages?.[pkg]?.[kind]?.keys ?? null;
 }
 
-function report(ctx, results) {
+function report(ctx, results, extras = null) {
   let n = 0;
   let o = 0;
   let u = 0;
@@ -186,8 +214,11 @@ function report(ctx, results) {
     u += cls.unclassified.length;
     for (const line of formatCheck({ ...r, cls })) console.log(line);
   }
-  console.log(`result: NEW ${n} · OLD ${o}${u ? ` · unclassified ${u} (no baseline)` : ''} · logs ${rel(path.join(ctx.dir, 'logs'))}/`);
-  return n + u > 0 ? 1 : 0;
+  const count = (v) => (extras ?? []).filter((x) => x.verdict === v).length;
+  for (const x of extras ?? []) console.log(formatExtra(x));
+  const tally = extras?.length ? ` · §9 checks PASS ${count('PASS')} · FAIL ${count('FAIL')} · INFO ${count('INFO')} · NOT RUN ${count('NOT RUN')}` : '';
+  console.log(`result: NEW ${n} · OLD ${o}${u ? ` · unclassified ${u} (no baseline)` : ''}${tally} · logs ${rel(path.join(ctx.dir, 'logs'))}/`);
+  return n + u + count('FAIL') > 0 ? 1 : 0;
 }
 
 /** Per package: typecheck, then either `vitest related <its files>` or the whole unit suite. */
@@ -257,7 +288,9 @@ switch (cmd) {
   case 'full': {
     const pkgs = packagesFor(ctx, opts);
     console.log(`checks full · run ${ctx.id} · ${pkgs.join(', ')}${ctx.it ? ' · with integration tests' : ''}`);
-    process.exitCode = report(ctx, runPackages(ctx, pkgs.map((pkg) => ({ pkg, files: null }))));
+    if (!ctx.plan) console.log('§9 checks: skipped — pass --plan to run the plan\'s git-diff, depcruise and check-type items');
+    const results = runPackages(ctx, pkgs.map((pkg) => ({ pkg, files: null })));
+    process.exitCode = report(ctx, results, ctx.plan ? runExtras(ctx) : null);
     break;
   }
 

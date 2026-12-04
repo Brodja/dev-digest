@@ -11,8 +11,8 @@ subagents. The procedure is [SKILL.md](SKILL.md); the agents are in
 | File | Role |
 |------|------|
 | `SKILL.md` | the procedure, arguments, brief templates |
-| `scripts/plan.mjs` | pure: parse plan and spec (§12 decisions, §9 stack checks), slices, test-writer sides, Owns matching, group disjointness, preflight report |
-| `scripts/results.mjs` | pure: vitest JSON and tsc output → failures keyed without line numbers, NEW/OLD, compact lines, snapshot diff |
+| `scripts/plan.mjs` | pure: parse plan and spec (§12 decisions, §9 stack checks and non-vitest checks), slices, test-writer sides, Owns matching, group disjointness, preflight report |
+| `scripts/results.mjs` | pure: vitest JSON and tsc output → failures keyed without line numbers, NEW/OLD, compact lines, snapshot diff; verdict of a §9 `git diff` / depcruise check |
 | `scripts/io.mjs` | repo root, git, loading a plan with its spec, state files |
 | `scripts/preflight.mjs` | step 0 — statuses, run groups, stack checks, test-writer split, dirty tree; writes `state.json` |
 | `scripts/slice.mjs` | the slice of one agent: `--tasks`, `--handoff [--side server|client]`, `--ids`; with `--agent <name>` written to `slices/<name>.md` |
@@ -67,6 +67,10 @@ line) — keep those names and formats, or update `workflow-retro/scripts/retro.
 - The implementer's reads of the task skills' `SKILL.md` are not enforced by a hook (retro 007 chose the
   honest rule over `agent-guard.mjs`): `implementer.md` says "read it when you touch the area", the report's
   *Skills read* line says what it did, and `/workflow-retro` compares that line with the transcript.
+- `checks.mjs full` runs only what it can judge safely: read-only `git` (diff, ls-files, status, grep, log,
+  show, rev-parse, merge-base) and `pnpm -C <pkg> exec depcruise` (no shell operators, no `--output`).
+  Expectations come from the §9 line's own words (`prints nothing`, `N errors, ≤ M warnings`); a line without one is INFO.
+  A command that needs the stack or writes (`db:generate`, an e2e flow) stays a `manual` line or `NOT RUN`.
 - `~` in an implementer report means "read the code, ran nothing": it is not evidence for the verifier,
   only a signal to the test-writer to cover that item first.
 - A dry run of `/run-plan` with real agents has not been done yet — first on plan 006 (Project Context).
@@ -93,6 +97,17 @@ node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-pla
 
 ## Changelog
 
+- **1.3.0** (2026-12-04) — Retro of plans 008 and 009 ([ledger](../../../docs/retros/ledger.md)):
+  - `checks.mjs full` also runs the plan's non-vitest §9 checks and prints one `§9 check` line each: the
+    read-only `git diff` lines (lockfiles and `package.json` against `main`, the two copies of a contract),
+    the depcruise gate, and the §9 line behind a check-type H item (H21). Run without a shell, from an
+    allowlist (read-only git, `pnpm -C <pkg> exec depcruise`); anything else is listed `NOT RUN` with the
+    reason. A FAIL fails `full`. The verifier gets these lines as evidence instead of a PARTIAL.
+  - `checks.mjs owns --allow-tests` does not count a test-writer's append to `<package>/INSIGHTS.md`.
+  - Summary: a row whose only gap is a `manual (stack)` check is `MANUAL`; Result `COMPLETE (manual
+    pending)` instead of `INCOMPLETE`; counts always as numbers.
+  - test-writer report: one line per test file. `/workflow-retro` no longer prints `PASS NaN` (counts it
+    cannot read come from the table's Status column, else `—`).
 - **1.2.0** (2026-12-03) — Retro of plan 007 ([ledger](../../../docs/retros/ledger.md)):
   - plan-verifier brief carries `Contract files:` (the paths of plan §6); the verifier opens them and
     judges items with no H test on the code (`path:line`) in its first pass.

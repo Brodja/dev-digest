@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   idsIn, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
   ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
-  taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides,
+  taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides, splitCommand, notRunnable, extraChecks,
 } from './plan.mjs';
 
 const PLAN_REL = 'docs/plans/006-sample-feature.md';
@@ -215,6 +215,64 @@ describe('checks that need the running stack', () => {
   });
 });
 
+describe('§9 checks that are not vitest or typecheck (retro 008/009)', () => {
+  const NFR8 = "git diff --name-only main -- '*package.json' '*pnpm-lock.yaml' '*package-lock.json'";
+  const DEPCRUISE = 'pnpm -C server exec depcruise src ../reviewer-core/src --config ../.claude/skills/onion-architecture/depcruise.config.cjs';
+  const withS9 = (extra, handoff = '') => parsePlan(planText.replace('## 10. Handoff', `${extra}\n\n## 10. Handoff`).replace('- plan-verifier: the spec', `${handoff}\n- plan-verifier: the spec`), PLAN_REL);
+
+  test('splitCommand: quotes kept as one argument, shell operators refused', () => {
+    assert.deepEqual(splitCommand(NFR8), ['git', 'diff', '--name-only', 'main', '--', '*package.json', '*pnpm-lock.yaml', '*package-lock.json']);
+    assert.deepEqual(splitCommand('git grep "a b" -- x'), ['git', 'grep', 'a b', '--', 'x']);
+    for (const bad of ['git diff | cat', 'git diff && rm x', 'git diff > out', 'echo `id`', 'echo $(id)', "git diff 'open"]) assert.equal(splitCommand(bad), null, bad);
+  });
+  test('only read-only git and the depcruise gate may run', () => {
+    assert.equal(notRunnable(splitCommand(NFR8)), null);
+    assert.equal(notRunnable(splitCommand('git diff --no-index a.ts b.ts')), null);
+    assert.equal(notRunnable(splitCommand(DEPCRUISE)), null);
+    assert.match(notRunnable(splitCommand('git checkout main')), /git checkout is not on the read-only list/);
+    assert.match(notRunnable(splitCommand('git diff --output=x.txt main')), /writes or opens a pager/);
+    assert.match(notRunnable(splitCommand('git -c core.pager=x diff')), /not on the read-only list/);
+    assert.match(notRunnable(splitCommand('pnpm -C server db:generate')), /pnpm is not on the read-only list/);
+    assert.match(notRunnable(splitCommand('bash scripts/e2e.sh')), /bash is not on the read-only list/);
+    assert.match(notRunnable(splitCommand('git diff a | cat')), /not a plain command/);
+  });
+  test('the fixture §9 has suites and manual lines only: nothing extra to run', () => {
+    assert.deepEqual(plan().s9.checks, []);
+  });
+  test('a git diff and the depcruise gate in §9 become checks with what the plan expects of them', () => {
+    const p = withS9(`- NFR-1: \`${NFR8}\` prints nothing\n- \`${DEPCRUISE}\`: 0 errors, ≤ 20 warnings\n- \`git diff --no-index server/a.ts client/a.ts\` prints nothing`);
+    assert.deepEqual(p.s9.checks.map((c) => [c.cmd, c.expect, c.skip]), [
+      [NFR8, { kind: 'empty' }, null],
+      [DEPCRUISE, { kind: 'violations', errors: 0, warnings: 20 }, null],
+      ['git diff --no-index server/a.ts client/a.ts', { kind: 'empty' }, null],
+    ]);
+    assert.deepEqual(p.s9.checks[0].ids, ['NFR-1']);
+  });
+  test('suites, manual and stack lines, checks.mjs and bare file names are not checks', () => {
+    const p = withS9('- `pnpm -C server typecheck` · `pnpm -C server exec vitest run --exclude \'**/*.it.test.ts\'`\n- Baseline: OLD failures (`checks.mjs baseline`), see `server/INSIGHTS.md`\n- manual (stack): `curl -s http://localhost:3001/x`\n- `node .claude/skills/run-plan/scripts/checks.mjs full --plan p`');
+    assert.deepEqual(p.s9.checks, []);
+  });
+  test('a command that may not run is listed with the reason, not dropped', () => {
+    const p = withS9('- `pnpm -C server db:generate` prints nothing\n- `docker compose ps` lists the db');
+    assert.deepEqual(p.s9.checks.map((c) => c.cmd), ['pnpm -C server db:generate', 'docker compose ps']);
+    assert.ok(p.s9.checks.every((c) => /not on the read-only list/.test(c.skip)));
+  });
+  test('a check-type §10 item takes the H number of the §9 line that cites its IDs (H21 / NFR-8)', () => {
+    const p = withS9(`- NFR-1: \`${NFR8}\` prints nothing`, '- test-writer: **H4** NFR-1 · check · §9 command');
+    assert.deepEqual(p.s9.checks.map((c) => c.hs), [['H4']]);
+  });
+  test('a check-type item with a command of its own is a check; one that no §9 line backs is listed without a command', () => {
+    const own = withS9('', '- test-writer: **H4** NFR-1 · check · `git diff --name-only main -- docs` prints nothing');
+    assert.deepEqual(own.s9.checks.map((c) => [c.cmd, c.hs]), [['git diff --name-only main -- docs', ['H4']]]);
+    const lost = withS9('', '- test-writer: **H4** NFR-1 · check · §9 command');
+    assert.deepEqual(lost.s9.checks.map((c) => [c.cmd, c.hs, c.skip]), [[null, ['H4'], 'no §9 command cites NFR-1']]);
+  });
+  test('an item of another level is not a check item', () => {
+    const p = withS9('', '- test-writer: **H4** NFR-1 · unit · check the empty state');
+    assert.deepEqual(p.s9.checks, []);
+  });
+});
+
 describe('owned paths', () => {
   test('file, folder with and without slash, glob', () => {
     assert.ok(ownsMatch('server/src/a.ts', 'server/src/a.ts'));
@@ -232,6 +290,12 @@ describe('owned paths', () => {
     assert.deepEqual(ownedBy(changed, [tasks[1]]), ['server/src/db/migrations/0009_x.sql']);
     assert.deepEqual(untraced(changed, tasks, { exclude: ['docs/plans/006-sample-feature.md'] }), ['server/src/other.ts', 'server/test/samples.test.ts']);
     assert.deepEqual(untraced(changed, tasks, { exclude: ['docs/plans/006-sample-feature.md'], allowTests: true }), ['server/src/other.ts']);
+  });
+  test('--allow-tests also lets a package INSIGHTS.md append through, and only that (retro 009)', () => {
+    const { tasks } = plan();
+    const changed = ['server/INSIGHTS.md', 'client/INSIGHTS.md', 'reviewer-core/INSIGHTS.md', 'mcp-server/INSIGHTS.md', 'server/src/INSIGHTS.md', 'docs/INSIGHTS.md', 'INSIGHTS.md', 'server/src/other.ts'];
+    assert.deepEqual(untraced(changed, tasks, { allowTests: true }), ['server/src/INSIGHTS.md', 'docs/INSIGHTS.md', 'INSIGHTS.md', 'server/src/other.ts']);
+    assert.equal(untraced(changed, tasks).length, changed.length, 'without --allow-tests every one is untraced');
   });
   test('groups: disjoint ok; an overlap or a cross-group dependency is named', () => {
     const { tasks } = plan();

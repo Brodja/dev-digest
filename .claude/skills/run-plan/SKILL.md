@@ -3,7 +3,7 @@ name: run-plan
 description: "Runs an approved DevDigest Development Plan (docs/plans/NNN, plan 006+ whose spec is approved) end to end from the main session: preflight gate, one baseline, implementer(s) by the plan's mode (parallel only with disjoint Owns), test-writer on the spec's ACs (one per side, in parallel, when §10 covers server and client), architecture-reviewer in parallel with plan-verifier, a findings checkpoint where the user picks what to fix, at most two fix rounds that re-check only what changed, and an AC/NFR/C/U → task → test summary. Each agent reads only its slice file of the plan (with the §12 decisions) and returns at most 30 lines. Never commits, pushes or merges; spec-creator and implementation-planner run before it, by hand. Run as /run-plan <plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<paths>]."
 disable-model-invocation: true
 argument-hint: "<plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<path>,<path>]"
-version: "1.2.0"
+version: "1.3.0"
 ---
 
 # Run plan — execute an approved Development Plan
@@ -120,19 +120,25 @@ Baseline: .run-plan/<NNN>/baseline.json. Final run: `checks.mjs related --plan <
 Code under test (changed files): <changed output — this side's paths only>
 Implementer task statuses: <one line per task>
 Code-only (~) items — cover their H items first: <task.item lines from the implementers' *Code-only (~)*, this side's tasks | none>
-Final message: your compact report, at most 30 lines.
+Final message: your compact report, at most 30 lines — one line per test file.
 ```
 
    `Integration tests: available` exactly when state.json has `"it": true`.
 3. After every test-writer returned: `node $S/checks.mjs owns --plan <plan> --allow-tests` — a non-test
-   file that a test-writer touched becomes a finding.
+   file that a test-writer touched becomes a finding (its appends to `<package>/INSIGHTS.md` are not one).
 
 Keep from each report: the H coverage, *Bugs found*, *Not covered* (two reports: merge the H rows; an
 item of both sides is covered when both sides cover their part).
 
 ## Step 4 — Fresh §9, then review ∥ verify
 
-1. `node $S/checks.mjs full --plan <plan>` — the fresh §9 evidence. Manual checks of §9 are noted for the
+1. `node $S/checks.mjs full --plan <plan>` — the fresh §9 evidence: per package the typecheck and the unit
+   suite, then one `§9 check` line per other check of §9 that the script can run — read-only `git diff`
+   (lockfiles and `package.json` against `main`, the two copies of a contract) and the depcruise gate —
+   and per check-type H item (H21 `NFR-8 · check`) the §9 line that cites its IDs: PASS / FAIL against
+   what the plan says it must show (`prints nothing`, `0 errors, ≤ 20 warnings`), INFO (output shown, no
+   stated expectation), NOT RUN (a command outside the read-only list, or a check item no §9 line backs —
+   say so in the summary). A FAIL is an `N<n>` finding of step 5. Manual checks of §9 are noted for the
    summary; you do not perform them.
 2. `node .claude/skills/pr-self-review/scripts/scope.mjs HEAD`, and when backend changed
    `node .claude/skills/pr-self-review/scripts/depcruise-changed.mjs HEAD`.
@@ -166,7 +172,7 @@ One findings table, at most 25 rows, IDs kept from their source:
 | `A<n>` | architecture-reviewer | CRITICAL · WARNING | `path:line` | … |
 | `V:<row>` | plan-verifier PARTIAL / MISSING rows; `V:untraced` | PARTIAL · MISSING | … | … |
 | `B<n>` | test-writer bugs (a failing test on production behaviour) | BUG | test › name | … |
-| `N<n>` | NEW failures in the fresh §9 output | NEW | … | … |
+| `N<n>` | NEW failures and `§9 check … FAIL` lines in the fresh §9 output | NEW · FAIL | … | … |
 
 No findings → step 7. `rounds=0` → show the table, then step 7. Otherwise AskUserQuestion "What do we fix
 in round <r> of <rounds>?" — *CRITICAL + bugs (Recommended)* (CRITICAL A, every B and N, MISSING V) ·
@@ -209,10 +215,11 @@ Checks: checks.mjs related --plan <plan path> --tasks <ids>. Final message, at m
 
 ```markdown
 ## /run-plan — Plan NNN <title>
-**Result:** COMPLETE | INCOMPLETE — PASS n · PARTIAL n · MISSING n · open findings n · rounds r/R
+**Result:** COMPLETE | COMPLETE (manual pending) | INCOMPLETE — PASS n · PARTIAL n · MISSING n · MANUAL n · open findings n · rounds r/R
 | Req | Tasks | Tests | Status | Open |
 |-----|-------|-------|--------|------|
 | AC-1 | T1 done, T3 done | `server/test/x.test.ts` › "…" (bite ✓) | PASS | — |
+| AC-49 | T3 done | `…it.test.ts` › H14 (bite ✓); manual (stack) not run | MANUAL | — |
 | U-1 | T2 done | via AC-1 (H1) | PARTIAL | A2 |
 **Checks (final §9):** <checks.mjs result lines>
 **Open findings:** <ID — one line> | none
@@ -223,3 +230,10 @@ Checks: checks.mjs related --plan <plan path> --tasks <ids>. Final message, at m
 
 One row per AC, NFR, C and U of the spec: status from plan-verifier (its non-PASS rows; every other ID
 is on its *PASS* line); tasks from the implementer reports; tests from the test-writer report(s).
+Always put the counts in the Result line as numbers (`PASS 49`, not `PASS all`): `/workflow-retro` reads them.
+
+**MANUAL.** A row whose only gap is a §9 `manual (stack)` check — its automated tests PASS, and the verifier's
+PARTIAL names nothing but that check as unevidenced — is `MANUAL`, counted under MANUAL, not under PARTIAL;
+its *Open* is `—` (the check is listed under *Not done here*). Result is `COMPLETE (manual pending)` when
+every row that is not PASS is MANUAL, and no finding is open; any PARTIAL, MISSING or open finding →
+`INCOMPLETE`. A PARTIAL row that is missing anything else stays PARTIAL.

@@ -182,6 +182,107 @@ export function stackChecks(s9Lines) {
   return s9Lines.filter((l) => l.trim() && STACK_RE.test(l)).map((l) => l.replace(/^\s*- /, '').trim());
 }
 
+// ------------------------------------------------------------------------------------ §9 extra checks
+
+const KNOWN_EXE = new Set(['git', 'pnpm', 'npm', 'node', 'npx', 'bash', 'sh', 'docker', 'curl', 'rg', 'grep']);
+const READONLY_GIT = new Set(['diff', 'ls-files', 'status', 'grep', 'log', 'show', 'rev-parse', 'merge-base']);
+const GIT_WRITES = /^(--output|-O|--open-files-in-pager)/;
+
+/** argv of a backticked command, quotes and spaces as in a POSIX shell; null on a shell operator or an open quote. */
+export function splitCommand(cmd) {
+  const out = [];
+  let cur = '';
+  let started = false; // a quoted empty string is a token too
+  let quote = null;
+  for (const c of String(cmd ?? '')) {
+    if (quote) {
+      if (c === quote) quote = null;
+      else cur += c;
+    } else if (c === "'" || c === '"') {
+      quote = c;
+      started = true;
+    } else if (/\s/.test(c)) {
+      if (started || cur) out.push(cur);
+      cur = '';
+      started = false;
+    } else if ('|&;<>`$'.includes(c)) return null;
+    else cur += c;
+  }
+  if (quote) return null;
+  if (started || cur) out.push(cur);
+  return out;
+}
+
+/** Why a §9 command is not run by `checks.mjs full`, or null when it may be: read-only git and depcruise only. */
+export function notRunnable(argv) {
+  if (!argv?.length) return 'not a plain command (shell operator or open quote)';
+  const [exe, ...args] = argv;
+  if (exe === 'git') {
+    if (!READONLY_GIT.has(args[0])) return `git ${args[0] ?? '(no subcommand)'} is not on the read-only list (diff, ls-files, status, grep, log, show, rev-parse, merge-base)`;
+    if (args.some((a) => GIT_WRITES.test(a))) return `git ${args[0]} with ${args.find((a) => GIT_WRITES.test(a))} writes or opens a pager`;
+    return null;
+  }
+  if (exe === 'pnpm' && argv[1] === '-C' && argv[3] === 'exec' && argv[4] === 'depcruise') {
+    return argv.every((a) => /^[\w@+=:,./\\*?-]+$/.test(a)) ? null : 'depcruise with an unsafe argument';
+  }
+  return `${exe} is not on the read-only list (git diff/ls-files/status/grep/log/show, pnpm -C <pkg> exec depcruise)`;
+}
+
+/** What the plan says a check must show: `prints nothing`, or `0 errors, ≤ 20 warnings` (both are maxima). */
+function expectOf(text) {
+  if (/\b(prints? nothing|no output|empty output|is empty)\b/i.test(text)) return { kind: 'empty' };
+  const m = text.match(/(\d+)\s+errors?(?:[^\d]*?(\d+)\s+warnings?)?/i);
+  if (m) return { kind: 'violations', errors: Number(m[1]), warnings: m[2] != null ? Number(m[2]) : null };
+  return null;
+}
+
+const isCheckItem = (h) => /(?:·|—|–)\s*check\s*(?:·|—|–|$)/i.test(h.text);
+
+/**
+ * The §9 checks that are neither a package typecheck / unit suite (`checks.mjs full` runs those) nor a stack
+ * check: a `git diff` that must print nothing (lockfiles and package.json against main, the two copies of a
+ * contract), the depcruise gate, the command of a check-type §10 item (`H21 … check · §9 command` = the §9
+ * line that cites its IDs). Each: { cmd, argv, ids, hs, expect, skip } — `skip` says why it is not run;
+ * a check-type item that no §9 line backs has cmd null.
+ */
+export function extraChecks(s9Lines, handoff = []) {
+  const checks = [];
+  const add = (cmd, ids, expect, hs = []) => {
+    const argv = splitCommand(cmd);
+    const found = checks.find((c) => c.cmd === cmd);
+    if (found) {
+      for (const h of hs) if (!found.hs.includes(h)) found.hs.push(h);
+      return found;
+    }
+    const c = { cmd, argv, ids, hs: [...hs], expect, skip: notRunnable(argv) };
+    checks.push(c);
+    return c;
+  };
+  const worth = (cmd) => {
+    const exe = cmd.trim().split(/\s+/)[0];
+    if (!KNOWN_EXE.has(exe)) return false; // `checks.mjs baseline`, a path, a flag: not a command
+    if (exe === 'node' && /checks\.mjs/.test(cmd)) return false;
+    if ((exe === 'pnpm' || exe === 'npm') && /\b(typecheck|vitest|test)\b/.test(cmd) && !/depcruise/.test(cmd)) return false; // a suite
+    return true;
+  };
+  for (const line of s9Lines) {
+    if (!line.trim() || /manual/i.test(line) || STACK_RE.test(line)) continue;
+    for (const m of line.matchAll(/`([^`]+)`([^`]*)/g)) {
+      if (worth(m[1])) add(m[1].trim(), idsIn(line), expectOf(m[2]));
+    }
+  }
+  for (const h of handoff.filter(isCheckItem)) {
+    const own = [...h.text.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter(worth);
+    for (const cmd of own) add(cmd, h.ids, null, [h.id]);
+    const linked = checks.filter((c) => c.ids.some((id) => h.ids.includes(id)));
+    for (const c of linked) if (!c.hs.includes(h.id)) c.hs.push(h.id);
+    if (!own.length && !linked.length) {
+      checks.push({ cmd: null, argv: null, ids: h.ids, hs: [h.id], expect: null, skip: `no §9 command cites ${h.ids.join(', ') || 'its IDs'}` });
+    }
+  }
+  return checks;
+}
+
 /** §10 planner notes for test-writer: what a `- test-writer …` line says before its first H item. */
 export function handoffNotes(sectionLines) {
   return sectionLines
@@ -201,6 +302,7 @@ export function parsePlan(text, planPath = '') {
   const sections = sectionsOf(text);
   const sec = (n) => sections.get(n)?.lines ?? [];
   const s9 = sec(9).join('\n');
+  const handoff = parseHandoff(sec(10));
   return {
     nnn,
     title,
@@ -214,7 +316,7 @@ export function parsePlan(text, planPath = '') {
     specStatusAtPlanning: specLine.match(/Spec status at planning:\s*([A-Za-z-]+)/)?.[1] ?? null,
     sections,
     tasks: parseTasks(sec(8)),
-    handoff: parseHandoff(sec(10)),
+    handoff,
     handoffNotes: handoffNotes(sec(10)),
     decisions: parseDecisions(sec(12)),
     contracts: sec(6).join('\n').trim(),
@@ -223,6 +325,7 @@ export function parsePlan(text, planPath = '') {
       it: runsIntegration(s9),
       manual: sec(9).filter((l) => /manual/i.test(l) || STACK_RE.test(l)).length,
       stack: stackChecks(sec(9)),
+      checks: extraChecks(sec(9), handoff),
     },
   };
 }
@@ -444,14 +547,20 @@ export const TEST_PATHS = [
   /^mcp-server\/test\/.+/,
 ];
 
-/** Changed paths that no task explains: not owned, not generated by a named command, not a test path. */
+// `<package>/INSIGHTS.md`: test-writer appends its insights there (engineering-insights step 3).
+const INSIGHTS_PATH = /^(?:client|server|reviewer-core|e2e|mcp-server)\/INSIGHTS\.md$/;
+
+/**
+ * Changed paths that no task explains: not owned, not generated by a named command, not a test path.
+ * With `allowTests` (the check after the test-writers) a test path and a package's INSIGHTS.md are fine.
+ */
 export function untraced(changed, tasks, { exclude = [], allowTests = false } = {}) {
   const skip = new Set(exclude.map(normPath));
   return changed
     .map(normPath)
     .filter((p) => !skip.has(p) && !p.startsWith('.run-plan/'))
     .filter((p) => ownedBy([p], tasks).length === 0)
-    .filter((p) => !(allowTests && TEST_PATHS.some((re) => re.test(p))));
+    .filter((p) => !(allowTests && (TEST_PATHS.some((re) => re.test(p)) || INSIGHTS_PATH.test(p))));
 }
 
 const literalPrefix = (e) => normPath(e).split('*')[0];

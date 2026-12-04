@@ -680,17 +680,52 @@ export function planTraceIds(planText) {
   return counts.AC + counts.NFR + counts.C + counts.U ? counts : null;
 }
 
-/** The numbers of summary.md's Result line. */
+/**
+ * Status counts of summary.md's requirement table: the cells of its `Status` column that start with PASS,
+ * PARTIAL, MISSING or MANUAL (a cell may carry a note after the word). null when there is no such table.
+ */
+export function summaryTableCounts(text) {
+  const counts = { pass: 0, partial: 0, missing: 0, manual: 0 };
+  let col = -1;
+  let width = 0;
+  let rows = 0;
+  for (const raw of String(text ?? '').replace(/\r/g, '').split('\n')) {
+    const l = raw.trim();
+    if (!l.startsWith('|')) { col = -1; continue; }
+    const cells = l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    const head = cells.findIndex((c) => /^\**status\**$/i.test(c));
+    if (head !== -1) { col = head; width = cells.length; continue; }
+    if (col < 0) continue;
+    // a `|` inside an earlier cell (a test name) adds cells: count the Status column from the right
+    const at = cells.length > width ? cells.length - (width - col) : col;
+    const word = (cells[at] ?? '').replace(/[*_`]/g, '').match(/^(PASS|PARTIAL|MISSING|MANUAL)\b/i)?.[1]?.toLowerCase();
+    if (word) { counts[word]++; rows++; }
+  }
+  return rows ? counts : null;
+}
+
+/**
+ * The numbers of summary.md's Result line. A count the line does not give as a number (`PASS all (…)`, no
+ * count at all) comes from the requirement table's Status column, else it is null — never NaN. `manual` =
+ * rows MANUAL (a manual check with the stack, the only gap: Result `COMPLETE (manual pending)`).
+ */
 export function parseSummaryResult(text) {
   const line = String(text ?? '').match(/\*\*Result:\*\*\s*([^\n]*)/)?.[1];
   if (!line) return null;
-  const n = (re) => Number(line.match(re)?.[1] ?? Number.NaN);
+  const table = summaryTableCounts(text);
+  const n = (re, key = null) => {
+    const m = line.match(re);
+    return m ? Number(m[1]) : (key ? table?.[key] : null) ?? null;
+  };
   const rounds = line.match(/rounds\s+(\d+)\s*\/\s*(\d+)/);
+  const status = line.match(/\b(INCOMPLETE|COMPLETE)\b(\s*\(manual pending\))?/);
   return {
-    status: line.match(/\b(COMPLETE|INCOMPLETE)\b/)?.[1] ?? null,
-    pass: n(/PASS\s+(\d+)/),
-    partial: n(/PARTIAL\s+(\d+)/),
-    missing: n(/MISSING\s+(\d+)/),
+    status: status?.[1] ?? null,
+    manualPending: !!status?.[2],
+    pass: n(/PASS\s+(\d+)/, 'pass'),
+    partial: n(/PARTIAL\s+(\d+)/, 'partial'),
+    missing: n(/MISSING\s+(\d+)/, 'missing'),
+    manual: n(/MANUAL\s+(\d+)/, 'manual'),
     openFindings: n(/open findings\s+(\d+)/),
     rounds: rounds ? Number(rounds[1]) : null,
     roundsMax: rounds ? Number(rounds[2]) : null,
@@ -854,7 +889,8 @@ export function formatReport({ s, rp, sessionId, suggestions, window }) {
     const r = rp.result;
     L.push('');
     L.push(`**/run-plan ${rp.nnn ?? '?'}:** groups ${rp.groups ?? '—'} (${rp.parallel ? 'parallel' : 'sequential'}) · packages ${rp.packages.join(', ') || '—'} · spec ${rp.ids.AC} AC · ${rp.ids.NFR} NFR · ${rp.ids.C} C · ${rp.ids.U} U${rp.planIds ? ` · plan §13 ${rp.planIds.AC} AC · ${rp.planIds.NFR} NFR · ${rp.planIds.C} C · ${rp.planIds.U} U` : ''} · check runs ${rp.checkRuns} (with NEW failures ${rp.runsWithNew}, NEW ${rp.newTotal}) · fix rounds ${rp.fixRounds}`);
-    L.push(r ? `**Result:** ${r.status ?? '—'} — PASS ${r.pass} · PARTIAL ${r.partial} · MISSING ${r.missing} · open findings ${r.openFindings} · rounds ${r.rounds ?? '—'}/${r.roundsMax ?? '—'}` : '**Result:** no summary.md yet');
+    const num = (v) => v ?? '—'; // a count the summary does not give is "—", not NaN
+    L.push(r ? `**Result:** ${r.status ?? '—'}${r.manualPending ? ' (manual pending)' : ''} — PASS ${num(r.pass)} · PARTIAL ${num(r.partial)} · MISSING ${num(r.missing)}${r.manual ? ` · MANUAL ${r.manual}` : ''} · open findings ${num(r.openFindings)} · rounds ${num(r.rounds)}/${num(r.roundsMax)}` : '**Result:** no summary.md yet');
   }
   L.push('');
   L.push('**Suggestion candidates:**');

@@ -56,7 +56,9 @@ Talk to the user in the language of their messages. The plan is in English.
    drop one. A behaviour change — a new, changed or removed AC, a different user-visible result, a new
    non-goal, a different name, type or meaning of a field of API JSON, an SSE event or an MCP tool from
    the spec's *Contracts* — goes back to `spec-creator`, not into the plan. In-process shapes in the spec
-   are examples: you may change them.
+   are examples: you may change them. A number, limit or special case in the plan (a count, a cap, a
+   token value, the empty / zero / over-limit case) that differs from the spec's AC or EC text is a
+   behaviour change too, however it got there: the user's answer, a cross-model review, your own wording.
 3. **The plan obeys the skills and AGENTS.md.** Place every change by the preloaded skills and the
    package `AGENTS.md`. If an AC can only be met by breaking one of them, ask the user with the options and
    their cost — never pick silently.
@@ -149,6 +151,13 @@ Main thread: `AskUserQuestion`. Subagent: return *Questions for the user* (templ
   field by field; a `U-n` is covered by the item of the AC it names). Name the level in every item:
   `/run-plan` gives an integration-only item to the server test-writer and any other item to the side(s)
   — server, client — of the tasks citing its IDs.
+- **Ports, deps and shared types → fixtures:** a task that changes a port, a service's `Deps` type (e.g.
+  `ContextDeps` in `server/src/modules/context/service.ts`) or any type that tests build by hand lists in
+  its *Owns* the existing test fixtures that change breaks — Grep the name in `server/test/`,
+  `reviewer-core/test/`, `client/src/**/*.test.ts(x)` and `mcp-server/test/`, name each file — and one
+  step says why ("add `x` to the fixtures that build `ContextDeps`"). The implementer changes a test only
+  when it is in *Owns* and a step says why; otherwise those fixtures fail after the task (plan 009 T2: 15
+  NEW) and the run stops on a *Deviation*.
 - **Mode:** multi-agent → group tasks by implementer (`Implementer A`, `B`, …), groups with disjoint
   *Owns*; single-agent → one ordered list, no groups.
 - **Skills per task:** route by `.claude/skills/pr-self-review/routing.md` §2 (surface → skills, extra
@@ -216,7 +225,7 @@ Spec: SPEC-YYYY-MM-DD-<slug> · Path: [<path>](<relative path>) · Spec status a
 <multi-agent: "### Implementer A — <scope>" headings over its tasks; single-agent: tasks in order>
 #### T1 — <title>
 - **Surface:** backend | reviewer-core | client | mcp-server · **AC:** AC-1, AC-3, C-1, U-1 (NFR-1)
-- **Owns:** `<paths to create or modify>` (new files marked *new*)
+- **Owns:** `<paths to create or modify>` (new files marked *new*; plus the test fixtures a changed port or type breaks)
 - **Depends on:** — | T0
 - **Skills:** <from routing.md §2>
 - **INSIGHTS:** <entries to respect, or —>
@@ -237,7 +246,7 @@ Spec: SPEC-YYYY-MM-DD-<slug> · Path: [<path>](<relative path>) · Spec status a
 
 ## 12. Decisions and recommendations
 - **Decisions:** YYYY-MM-DD — Q: <implementation question> → A: <the user's answer> → T<n>
-- **Back to spec-creator:** <behaviour proposals left out of this plan — or "none">
+- **Back to spec-creator:** <behaviour proposals and spec-vs-plan differences left out of this plan — or "none">
 
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
@@ -248,6 +257,20 @@ Spec: SPEC-YYYY-MM-DD-<slug> · Path: [<path>](<relative path>) · Spec status a
 | U-1 | T2 | H1 (via AC-1) | — |
 <One row per AC, NFR, C and U of the spec. Commit stays "—": the main session fills it after the commit (plan-verifier does not).>
 ```
+
+## Step 5a — check the plan against the spec
+
+Before you reply, on the first draft and on every revision (the user's answers, a cross-model review's
+changes included): list every number and special case the plan states — counts, caps, budgets,
+thresholds, token values, the empty / zero / missing / over-limit cases — in §8 steps and Acceptance,
+§10 items, §11 and §12 *Decisions*, and set each next to the AC, EC or NFR text that governs it. They
+must say the same. A difference is never "none" under *Back to spec-creator*:
+
+- the plan is the odd one (your wording, a review comment, a decision made without the spec text) → ask
+  the user with both texts quoted, the spec's reading first and `(Recommended)` — main thread:
+  `AskUserQuestion`; subagent: *Questions for the user* — and fix the plan after the answer;
+- the spec looks wrong → plan the spec as written and put the difference, both texts quoted, under §12
+  *Back to spec-creator*; its author decides.
 
 ## Step 6 — reply to the caller
 
@@ -260,6 +283,7 @@ Do not paste the plan back. Return only:
 **Tasks:** T1 <title> (<surface>, AC-1, AC-2) · T2 …
 **Coverage:** <n>/<n> ACs, <n>/<n> NFRs, <n>/<n> C, <n>/<n> U have a task and a test or check
 **Decisions:** <one line each — or "none"> · **Back to spec-creator:** <… — or "none">
+**Plan vs spec:** <n> numbers and special cases checked against AC/EC/NFR — all agree | <each difference → asked the user | Back to spec-creator>
 **Next:** user approves → main session sets `Status: approved` → implementer
 ```
 
@@ -293,5 +317,10 @@ The user's answers, quoted as given.
 - At most 6 tasks and about 15 KB; every task has Owns, Skills, Acceptance and Verify.
 - No task's Verify or Acceptance needs the running stack; those checks are `manual (stack)` lines in §9.
 - No task edits a do-not-touch path; schema changes go through `db:generate`.
+- Step 5a done: every number and special case in the plan (one that came from a cross-model review
+  included) equals the spec's AC/EC/NFR text; a difference is a question or a *Back to spec-creator*
+  entry, never "none".
+- A task that changes a port or a type lists the test fixtures it breaks in its *Owns*, with a step that
+  says why.
 - No product code in the plan; every repo fact has a `path:line`.
 - `Status: draft`; the reply is the short summary, not the plan.

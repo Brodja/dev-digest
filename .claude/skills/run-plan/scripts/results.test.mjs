@@ -4,7 +4,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstLine, relTo, parseVitestJson, parseTsc, classify, formatCheck, diffSnapshots } from './results.mjs';
+import { firstLine, relTo, parseVitestJson, parseTsc, classify, formatCheck, diffSnapshots, judgeCheck, formatExtra } from './results.mjs';
 
 const PKG = 'D:\\AI Course\\dev-digest\\server';
 const vitestReport = {
@@ -114,5 +114,38 @@ describe('diffSnapshots', () => {
   test('changed, added and removed (reverted or deleted) paths', () => {
     const d = diffSnapshots({ a: '1', b: '2', c: '3' }, { a: '1', b: '9', d: '4' });
     assert.deepEqual(d, { changed: ['b'], added: ['d'], removed: ['c'] });
+  });
+});
+
+describe("judgeCheck — the plan's non-vitest §9 checks (retro 008/009)", () => {
+  test('prints nothing: PASS on empty output, FAIL with the first line otherwise', () => {
+    assert.deepEqual(judgeCheck({ kind: 'empty' }, { exit: 0, stdout: '' }), { verdict: 'PASS', detail: 'printed nothing' });
+    const bad = judgeCheck({ kind: 'empty' }, { exit: 0, stdout: 'client/package.json\nserver/pnpm-lock.yaml\n' });
+    assert.equal(bad.verdict, 'FAIL');
+    assert.match(bad.detail, /2 output lines, first: client\/package\.json/);
+    assert.equal(judgeCheck({ kind: 'empty' }, { exit: 1, stdout: 'diff --git a b' }).verdict, 'FAIL'); // git diff --no-index differs
+    assert.match(judgeCheck({ kind: 'empty' }, { exit: 128, stderr: "fatal: bad revision 'main'" }).detail, /exit 128: fatal: bad revision/);
+  });
+  test('depcruise: errors and warnings are maxima', () => {
+    const out = 'x 20 dependency violations (0 errors, 20 warnings). 193 modules, 624 dependencies cruised.';
+    const expect = { kind: 'violations', errors: 0, warnings: 20 };
+    assert.deepEqual(judgeCheck(expect, { exit: 0, stdout: out }), { verdict: 'PASS', detail: '0 errors, 20 warnings (allowed ≤ 0 errors, ≤ 20 warnings)' });
+    assert.equal(judgeCheck(expect, { exit: 1, stdout: out.replace('0 errors, 20', '2 errors, 18') }).verdict, 'FAIL');
+    assert.equal(judgeCheck(expect, { exit: 0, stdout: out.replace('20 warnings)', '21 warnings)') }).verdict, 'FAIL');
+    assert.equal(judgeCheck(expect, { exit: 0, stdout: '✔ no dependency violations found (3 modules)' }).verdict, 'PASS');
+    assert.match(judgeCheck(expect, { exit: 1, stderr: 'pnpm: command not found' }).detail, /no violations summary/);
+  });
+  test('no stated expectation: INFO on exit 0 (the verifier judges the output), FAIL on a non-zero exit', () => {
+    assert.deepEqual(judgeCheck(null, { exit: 0, stdout: '' }), { verdict: 'INFO', detail: 'no output' });
+    assert.equal(judgeCheck(null, { exit: 0, stdout: 'a\nb' }).verdict, 'INFO');
+    assert.equal(judgeCheck(null, { exit: 2, stderr: 'boom' }).verdict, 'FAIL');
+  });
+  test('formatExtra: one line with the H items, the IDs, the command and the detail', () => {
+    const line = formatExtra({ cmd: "git diff --name-only main -- '*package.json'", hs: ['H21'], ids: ['NFR-8'], verdict: 'PASS', detail: 'printed nothing' });
+    assert.equal(line, "§9 check PASS    H21 NFR-8 · git diff --name-only main -- '*package.json' — printed nothing");
+    assert.equal(
+      formatExtra({ cmd: null, hs: ['H9'], ids: ['NFR-3'], verdict: 'NOT RUN', detail: 'no §9 command cites NFR-3' }),
+      '§9 check NOT RUN H9 NFR-3 · no command — no §9 command cites NFR-3',
+    );
   });
 });

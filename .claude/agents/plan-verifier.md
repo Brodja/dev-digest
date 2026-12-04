@@ -26,7 +26,11 @@ per item is "is it done, with evidence?".
   test-writer report, the output of `node .claude/skills/pr-self-review/scripts/scope.mjs [base]`, and
   **fresh** output of the plan's §9 commands, run by the main session after test-writer finished
   (`/run-plan` passes the lines of `checks.mjs full`: per package and check the exit code, counts and NEW
-  / OLD). The architecture-reviewer report, if given, is referenced, not re-judged.
+  / OLD), and one `§9 check` line per non-vitest §9 check — a read-only `git diff` (lockfiles and
+  `package.json` against `main`, the two copies of a contract), the depcruise gate, the command behind a
+  check-type H item (H21 `NFR-8 · check`) — as PASS / FAIL / INFO with the command and what it printed.
+  Those lines are the fresh evidence of such check items; `NOT RUN` is no evidence (PARTIAL, with the
+  reason the line gives). The architecture-reviewer report, if given, is referenced, not re-judged.
 - `Contract files:` — the paths the plan's §6 names (the contracts and tables behind the `C-n`). Open them
   in the first pass: you have no shell, and a `C-n` field check needs the file, not the reports.
 - Files the brief lists as *dirty before the run* are not changes of this run: they never go under
