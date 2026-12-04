@@ -10,10 +10,10 @@ import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { useContextListing, useRefreshContext } from "@/lib/hooks/context";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
-import { DocumentList } from "./DocumentList";
+import { DocumentList } from "./_components/DocumentList";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { formatTokens } from "./helpers";
-import { UsedByMenu } from "./UsedByMenu";
+import { UsedByMenu } from "./_components/UsedByMenu";
 import { s } from "./styles";
 
 export function ProjectContextView({ repoId }: { repoId: string }) {

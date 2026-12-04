@@ -45,7 +45,7 @@ artifacts between them (table below; `/run-plan` does it by script). Planned but
 | [spec-creator](spec-creator.md) | opus | Writes the feature spec with the user — what and why, EARS ACs with IDs and verify hints, NFRs, provenance, untrusted inputs; turns design gaps into questions and proposals; self-checks before planning | Read, Glob, Grep, Write, Edit, Agent(researcher), AskUserQuestion, ToolSearch, 4 read-only `mcp__devdigest__*` | hook `spec-creator`: Write/Edit only `specs/**/*.md` and `<server\|client\|reviewer-core\|mcp-server>/specs/**/*.md`, never a `README.md` or `TEMPLATE.md` there; Agent only `researcher`; no Bash; MCP only the read-only devdigest tools |
 | [implementation-planner](implementation-planner.md) | opus | Turns an approved spec into an implementation plan (how only): reviews the spec, asks, recommends, sends behaviour changes back to spec-creator; records multi- or single-agent mode; every task cites AC/NFR/C/U IDs; writes no requirements and no code | Read, Glob, Grep, Write, Edit, Agent(researcher), AskUserQuestion | hook `implementation-planner`: Write/Edit only `docs/plans/**/*.md`, any letter case (never the spec); Agent only `researcher` |
 | [implementer](implementer.md) | sonnet | Executes tasks of an approved plan in `client/`, `server/`, `reviewer-core/`, `mcp-server/` from its slice; typecheck + related tests per task via `run-plan/scripts/checks.mjs`; fix mode for chosen findings; ≤ 30-line report with insight candidates | Read, Glob, Grep, Edit, Write, Bash | hook `implementer`: no Write/Edit of lockfiles, git-tracked migrations, `.env*`, `server/clones/`, `.claude/`, `docs/plans/`, generated output; no `git commit/push/checkout/switch/reset/stash/restore/rebase/merge/…`, no `docker compose down -v` |
-| [test-writer](test-writer.md) | sonnet | Writes tests for the plan's handoff items against the spec text (EARS, Verify, C-n tables) in its slice; never production code — a bug stays a failing test and goes in the ≤ 30-line report | Read, Glob, Grep, Write, Edit, Bash | hook `test-writer`: Write/Edit only `server/test/**`, `reviewer-core/test/**`, `client/src/test/**`, `client/src/**/*.test.ts(x)` (not `vendor/shared`, `.env*`, lockfiles, generated); Bash with the implementer's denylist |
+| [test-writer](test-writer.md) | sonnet | Writes tests for the plan's handoff items against the spec text (EARS, Verify, C-n tables) in its slice; never production code — a bug stays a failing test and goes in the ≤ 30-line report | Read, Glob, Grep, Write, Edit, Bash | hook `test-writer`: Write/Edit only `server/test/**`, `reviewer-core/test/**`, `mcp-server/test/**`, `client/src/test/**`, `client/src/**/*.test.ts(x)` (not `vendor/shared`, `.env*`, lockfiles, generated); Bash with the implementer's denylist |
 | [architecture-reviewer](architecture-reviewer.md) | sonnet (`/run-plan review=opus` → opus) | Reviews boundaries, contracts, coupling, abstraction leaks and prompt assembly of the added lines; ≤ 20 one-line findings with evidence, ≤ 30 lines; delta mode in fix rounds | Read, Glob, Grep | `disallowedTools`: Write, Edit, NotebookEdit, Bash, Skill, Agent + hook `readonly` |
 | [plan-verifier](plan-verifier.md) | sonnet (`/run-plan review=opus` → opus) | Checks finished code against every spec requirement (AC, NFR, C, U) and plan item; PASS / PARTIAL / MISSING matrix, no advice, ≤ 30 lines; tests=off and delta modes | Read, Glob, Grep | `disallowedTools`: Write, Edit, NotebookEdit, Bash, Skill, Agent + hook `readonly` |
 | [doc-writer](doc-writer.md) | sonnet | Documents what is built, one Diátaxis type per page, Mermaid diagrams, index upkeep | Read, Glob, Grep, Write, Edit | hook `doc-writer`: Write/Edit only Markdown under `docs/` and `<pkg>/docs/`, never `docs/plans/`, `docs/agent-prompts/`, `docs/agent-skills/`; no Bash |
@@ -128,7 +128,7 @@ reach any file.
 |------|--------|--------|
 | `implementation-planner` | implementation-planner | Write/Edit `docs/plans/**/*.md` in any letter case; Agent `researcher`; the old role name `planner` now fails closed |
 | `implementer` | implementer | everything except the do-not-touch paths and the git/docker denylist |
-| `test-writer` | test-writer | Write/Edit the four test-path patterns; Bash with the implementer's denylist; nothing else routed |
+| `test-writer` | test-writer | Write/Edit the five test-path patterns; Bash with the implementer's denylist; nothing else routed |
 | `doc-writer` | doc-writer | Write/Edit Markdown under `docs/` and `<pkg>/docs/` minus plans, agent-prompts, agent-skills; no Bash |
 | `spec-creator` | spec-creator | Write/Edit `specs/**/*.md` and `<server\|client\|reviewer-core\|mcp-server>/specs/**/*.md` (not `e2e/specs/`), except any `README.md` or `TEMPLATE.md` there (in any letter case); Agent `researcher`; no Bash; MCP only `list_agents`, `get_findings`, `get_conventions`, `get_blast_radius` of `devdigest` |
 | `readonly` | architecture-reviewer, plan-verifier | nothing — second layer behind `tools: Read, Glob, Grep` |
@@ -217,9 +217,9 @@ overhead of every implementation-planner run.
 - **No security review in the pipeline.** `security-reviewer` is not created and architecture-reviewer
   leaves security out (beyond the boundary items of the CRITICAL catalog). Before a PR, run
   `/pr-self-review` by hand — it is the only security check.
-- **`/run-plan` has not had a dry run with real agents yet** — planned on plan 006 (Project Context). Its
-  scripts are covered by `node --test` and a smoke run of `checks.mjs` (see its
-  [README](../skills/run-plan/README.md)).
+- **`/run-plan` has run with real agents on plans 006–009** (Project Context P1–P3), each followed by a
+  `/workflow-retro` ([ledger](../../docs/retros/ledger.md)). Its scripts are also covered by `node --test`
+  (see its [README](../skills/run-plan/README.md)).
 
 ## Sources behind the agent rules
 

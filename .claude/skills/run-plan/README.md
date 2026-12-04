@@ -68,12 +68,14 @@ line) — keep those names and formats, or update `workflow-retro/scripts/retro.
   honest rule over `agent-guard.mjs`): `implementer.md` says "read it when you touch the area", the report's
   *Skills read* line says what it did, and `/workflow-retro` compares that line with the transcript.
 - `checks.mjs full` runs only what it can judge safely: read-only `git` (diff, ls-files, status, grep, log,
-  show, rev-parse, merge-base) and `pnpm -C <pkg> exec depcruise` (no shell operators, no `--output`).
+  show, rev-parse, merge-base) and `pnpm -C <pkg> exec depcruise` (no shell operators; git without `--output`, depcruise without
+  `--output-to` / `-f`).
   Expectations come from the §9 line's own words (`prints nothing`, `N errors, ≤ M warnings`); a line without one is INFO.
   A command that needs the stack or writes (`db:generate`, an e2e flow) stays a `manual` line or `NOT RUN`.
 - `~` in an implementer report means "read the code, ran nothing": it is not evidence for the verifier,
   only a signal to the test-writer to cover that item first.
-- A dry run of `/run-plan` with real agents has not been done yet — first on plan 006 (Project Context).
+- `/run-plan` has run with real agents on plans 006–009 (Project Context P1–P3); each run's retro is a row in
+  [docs/retros/ledger.md](../../../docs/retros/ledger.md).
 
 ## Tests
 
@@ -97,6 +99,8 @@ node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-pla
 
 ## Changelog
 
+- **1.3.1** (2026-12-04) — From pr-self-review: `notRunnable` also refuses a §9 depcruise line that writes a
+  file (`--output-to`, `--output-to=`, `-f`, `-f<file>`); before, only git writes were blocked.
 - **1.3.0** (2026-12-04) — Retro of plans 008 and 009 ([ledger](../../../docs/retros/ledger.md)):
   - `checks.mjs full` also runs the plan's non-vitest §9 checks and prints one `§9 check` line each: the
     read-only `git diff` lines (lockfiles and `package.json` against `main`, the two copies of a contract),

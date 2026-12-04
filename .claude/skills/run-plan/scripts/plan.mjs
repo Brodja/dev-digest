@@ -187,6 +187,8 @@ export function stackChecks(s9Lines) {
 const KNOWN_EXE = new Set(['git', 'pnpm', 'npm', 'node', 'npx', 'bash', 'sh', 'docker', 'curl', 'rg', 'grep']);
 const READONLY_GIT = new Set(['diff', 'ls-files', 'status', 'grep', 'log', 'show', 'rev-parse', 'merge-base']);
 const GIT_WRITES = /^(--output|-O|--open-files-in-pager)/;
+// depcruise writes its report to a file with `--output-to <f>`, `--output-to=<f>`, `-f <f>` or `-f<f>`.
+const DEPCRUISE_WRITES = /^(--output-to(=|$)|-f)/;
 
 /** argv of a backticked command, quotes and spaces as in a POSIX shell; null on a shell operator or an open quote. */
 export function splitCommand(cmd) {
@@ -223,7 +225,9 @@ export function notRunnable(argv) {
     return null;
   }
   if (exe === 'pnpm' && argv[1] === '-C' && argv[3] === 'exec' && argv[4] === 'depcruise') {
-    return argv.every((a) => /^[\w@+=:,./\\*?-]+$/.test(a)) ? null : 'depcruise with an unsafe argument';
+    if (!argv.every((a) => /^[\w@+=:,./\\*?-]+$/.test(a))) return 'depcruise with an unsafe argument';
+    const write = argv.slice(5).find((a) => DEPCRUISE_WRITES.test(a));
+    return write ? `depcruise with ${write} writes a file` : null;
   }
   return `${exe} is not on the read-only list (git diff/ls-files/status/grep/log/show, pnpm -C <pkg> exec depcruise)`;
 }

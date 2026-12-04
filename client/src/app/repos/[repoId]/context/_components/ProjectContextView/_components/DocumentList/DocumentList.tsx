@@ -5,7 +5,7 @@
 import { useTranslations } from "next-intl";
 import { Badge, SEV } from "@devdigest/ui";
 import type { ContextDocument } from "@devdigest/shared";
-import { badgeTone, formatTokens, groupDocuments, splitPath } from "../helpers";
+import { badgeTone, formatTokens, groupDocuments, splitPath } from "@/lib/context-docs";
 import { s } from "./styles";
 
 export function DocumentList({

@@ -236,6 +236,12 @@ describe('§9 checks that are not vitest or typecheck (retro 008/009)', () => {
     assert.match(notRunnable(splitCommand('bash scripts/e2e.sh')), /bash is not on the read-only list/);
     assert.match(notRunnable(splitCommand('git diff a | cat')), /not a plain command/);
   });
+  test('depcruise may not write a file: --output-to and -f in every form are refused', () => {
+    for (const w of ['--output-to x.txt', '--output-to=x.txt', '-f x.txt', '-fx.txt']) {
+      assert.match(notRunnable(splitCommand(`${DEPCRUISE} ${w}`)), /^depcruise with (--output-to|-f)\S* writes a file$/, w);
+    }
+    assert.equal(notRunnable(splitCommand(`${DEPCRUISE} --focus src/modules --output-type err`)), null);
+  });
   test('the fixture §9 has suites and manual lines only: nothing extra to run', () => {
     assert.deepEqual(plan().s9.checks, []);
   });

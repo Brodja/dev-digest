@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, onTestFinished, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -211,6 +211,55 @@ describe("ContextTab", () => {
     );
     await waitFor(() => expect(srv.puts).toHaveLength(2));
     expect(srv.puts[1]).toEqual(["specs/b.md", "docs/a.md"]);
+  });
+
+  it("keeps focus on the moved row's handle, so ArrowDown twice moves it two places (NFR-6)", async () => {
+    // A browser drops focus to <body> when a focused node is moved in the DOM (HTML focus fixup);
+    // jsdom keeps it. Emulate the browser on the two calls React uses to move a keyed row, so the
+    // test relies on what really keeps focus there: rows keyed by path are moved, not remounted,
+    // and ReactDOM puts focus back on the element that had it before the commit.
+    const realInsertBefore = Node.prototype.insertBefore;
+    const realAppendChild = Node.prototype.appendChild;
+    const blurIfMoving = (node: Node) => {
+      const active = document.activeElement;
+      if (node.isConnected && active instanceof HTMLElement && node.contains(active)) active.blur();
+    };
+    const insertSpy = vi.spyOn(Node.prototype, "insertBefore").mockImplementation(function <T extends Node>(
+      this: Node,
+      node: T,
+      child: Node | null,
+    ) {
+      blurIfMoving(node);
+      return realInsertBefore.call(this, node, child) as T;
+    });
+    const appendSpy = vi.spyOn(Node.prototype, "appendChild").mockImplementation(function <T extends Node>(
+      this: Node,
+      node: T,
+    ) {
+      blurIfMoving(node);
+      return realAppendChild.call(this, node) as T;
+    });
+    onTestFinished(() => {
+      insertSpy.mockRestore();
+      appendSpy.mockRestore();
+    });
+    srv.paths = ["specs/b.md", "docs/a.md", "docs/z.md"];
+    mount();
+    await screen.findByText("3 of 7 attached");
+    const grip = () => within(row("specs/b.md")).getByRole("button", { name: /Reorder specs\/b\.md/ });
+    grip().focus();
+    // Each key goes to whatever holds focus now, as a real keyboard would.
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await waitFor(() => expect(rowPaths().slice(0, 3)).toEqual(["docs/a.md", "specs/b.md", "docs/z.md"]));
+    expect(grip()).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await waitFor(() => expect(srv.puts).toHaveLength(2));
+    expect(srv.puts).toEqual([
+      ["docs/a.md", "specs/b.md", "docs/z.md"],
+      ["docs/a.md", "docs/z.md", "specs/b.md"],
+    ]);
+    await waitFor(() => expect(rowPaths().slice(0, 3)).toEqual(["docs/a.md", "docs/z.md", "specs/b.md"]));
+    expect(grip()).toHaveFocus();
   });
 
   it("restores the rows and toasts the server message when a save fails (422)", async () => {
