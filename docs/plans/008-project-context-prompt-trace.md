@@ -147,32 +147,32 @@ flowchart LR
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-22 | T3 | H1 (int) | — |
-| AC-29 | T3 | H15 (int) | — |
-| AC-36 | T3 | H1 (int), H25 (unit) | — |
-| AC-37 | T3 | H2 (int) | — |
-| AC-38 | T3 | H3 (int) | — |
-| AC-39 | T3 | H4 (int) | — |
-| AC-40 | T3 | H5 (unit) | — |
-| AC-41 | T1 | H6 (unit) | — |
-| AC-42 | T1 | H7 (unit) | — |
-| AC-43 | T1 | H8 (unit) | — |
-| AC-44 | T2, T3 | H9 (int) | — |
-| AC-45 | T3 | H10 (int) | — |
-| AC-46 | T3 | H11 (int) | — |
-| AC-47 | T4 | H12 (unit) | — |
-| AC-48 | T4 | H13 (unit) | — |
-| AC-49 | T3 | H14 (int); manual (stack) | — |
-| NFR-1 | T3 | H16 (int) | — |
-| NFR-2 | T1 | H17 (unit) | — |
-| NFR-3 | T2, T4 | H18 (unit) | — |
-| NFR-4 | T3 | H19 (unit) | — |
-| NFR-7 | T4 | H20 (unit) | — |
-| NFR-8 | T1 | H21 (check) | — |
-| C-9 | T2, T3, T4 | H22 (int) | — |
-| C-10 | T2, T3, T4 | H23 (int) | — |
-| C-11 | T2, T3, T4 | H24 (int) | — |
-| U-1 | T1 | H8 (via AC-43) | — |
-| U-2 | T1 | H8 (via AC-43) | — |
-| U-4 | T3 | H4 (via AC-39) | — |
-| U-6 | T3 | H14 (via AC-49) | — |
+| AC-22 | T3 | H1 (int) | de256d7 |
+| AC-29 | T3 | H15 (int) | de256d7 |
+| AC-36 | T3 | H1 (int), H25 (unit) | de256d7 |
+| AC-37 | T3 | H2 (int) | de256d7 |
+| AC-38 | T3 | H3 (int) | de256d7 |
+| AC-39 | T3 | H4 (int) | de256d7 |
+| AC-40 | T3 | H5 (unit) | de256d7 |
+| AC-41 | T1 | H6 (unit) | de256d7 |
+| AC-42 | T1 | H7 (unit) | de256d7 |
+| AC-43 | T1 | H8 (unit) | de256d7 |
+| AC-44 | T2, T3 | H9 (int) | de256d7 |
+| AC-45 | T3 | H10 (int) | de256d7 |
+| AC-46 | T3 | H11 (int) | de256d7 |
+| AC-47 | T4 | H12 (unit) | de256d7 |
+| AC-48 | T4 | H13 (unit) | de256d7 |
+| AC-49 | T3 | H14 (int); manual (stack) | de256d7 |
+| NFR-1 | T3 | H16 (int) | de256d7 |
+| NFR-2 | T1 | H17 (unit) | de256d7 |
+| NFR-3 | T2, T4 | H18 (unit) | de256d7 |
+| NFR-4 | T3 | H19 (unit) | de256d7 |
+| NFR-7 | T4 | H20 (unit) | de256d7 |
+| NFR-8 | T1 | H21 (check) | de256d7 |
+| C-9 | T2, T3, T4 | H22 (int) | de256d7 |
+| C-10 | T2, T3, T4 | H23 (int) | de256d7 |
+| C-11 | T2, T3, T4 | H24 (int) | de256d7 |
+| U-1 | T1 | H8 (via AC-43) | de256d7 |
+| U-2 | T1 | H8 (via AC-43) | de256d7 |
+| U-4 | T3 | H4 (via AC-39) | de256d7 |
+| U-6 | T3 | H14 (via AC-49) | de256d7 |
