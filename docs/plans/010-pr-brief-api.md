@@ -136,41 +136,41 @@ PrBriefRecord = PrBriefStored + { stale: boolean }
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-1 | T4, T5 | H1 (int) | - |
-| AC-2 | T4, T5 | H2 (int) | - |
-| AC-3 | T4, T5 | H3 (int) | - |
-| AC-4 | T4 | H4 (int) | - |
-| AC-5 | T4 | H5 (int) | - |
-| AC-6 | T4 | H6 (int) | - |
-| AC-7 | T4 | H7 (int) | - |
-| AC-8 | T4 | H8 (int) | - |
-| AC-9 | T5 | H9 (int) | - |
-| AC-11 | T2, T3 | H10 (unit) | - |
-| AC-12 | T3, T4 | H11 (int) | - |
-| AC-18 | T2, T3 | H12 (unit, int) | - |
-| AC-19 | T3 | H13 (unit) | - |
-| AC-20 | T4 | H14 (int) | - |
-| AC-21 | T2 | H15 (unit) | - |
-| AC-22 | T2 | H16 (unit) | - |
-| AC-23 | T2 | H17 (unit) | - |
-| AC-24 | T2 | H18 (unit) | - |
-| AC-25 | T2 | H19 (unit) | - |
-| AC-26 | T2 | H20 (unit) | - |
-| AC-27 | T4 | H21 (int) | - |
-| AC-28 | T4 | H22 (int) | - |
-| AC-30 | T4 | H23 (int) | - |
-| AC-31 | T4 | H24 (int) | - |
-| NFR-1 | T4 | H25 (int) | - |
-| NFR-6 | T4 | H26 (check) | - |
-| C-1 | T1, T4, T5 | H27 (int) | - |
-| C-2 | T1 | H28 (int) | - |
-| C-3 | T1 | H29 (int) | - |
-| C-4 | T1 | H30 (int) | - |
-| C-5 | T1 | H31 (int) | - |
-| C-6 | T1 | H32 (int) | - |
-| C-7 | T1 | H33 (int) | - |
-| C-8 | T2, T4, T5 | H34 (int) | - |
-| U-1 | T3 | H13 (via AC-19) | - |
-| U-4 | T3 | H13 (via AC-19) | - |
-| U-5 | T2, T3 | H13 (via AC-19) | - |
-| U-6 | T2, T4 | H14 (via AC-20) | - |
+| AC-1 | T4, T5 | H1 (int) | 7445a98 |
+| AC-2 | T4, T5 | H2 (int) | 7445a98 |
+| AC-3 | T4, T5 | H3 (int) | 7445a98 |
+| AC-4 | T4 | H4 (int) | 7445a98 |
+| AC-5 | T4 | H5 (int) | 7445a98 |
+| AC-6 | T4 | H6 (int) | 7445a98 |
+| AC-7 | T4 | H7 (int) | 7445a98 |
+| AC-8 | T4 | H8 (int) | 7445a98 |
+| AC-9 | T5 | H9 (int) | 7445a98 |
+| AC-11 | T2, T3 | H10 (unit) | 7445a98 |
+| AC-12 | T3, T4 | H11 (int) | 7445a98 |
+| AC-18 | T2, T3 | H12 (unit, int) | 7445a98 |
+| AC-19 | T3 | H13 (unit) | 7445a98 |
+| AC-20 | T4 | H14 (int) | 7445a98 |
+| AC-21 | T2 | H15 (unit) | 7445a98 |
+| AC-22 | T2 | H16 (unit) | 7445a98 |
+| AC-23 | T2 | H17 (unit) | 7445a98 |
+| AC-24 | T2 | H18 (unit) | 7445a98 |
+| AC-25 | T2 | H19 (unit) | 7445a98 |
+| AC-26 | T2 | H20 (unit) | 7445a98 |
+| AC-27 | T4 | H21 (int) | 7445a98 |
+| AC-28 | T4 | H22 (int) | 7445a98 |
+| AC-30 | T4 | H23 (int) | 7445a98 |
+| AC-31 | T4 | H24 (int) | 7445a98 |
+| NFR-1 | T4 | H25 (int) | 7445a98 |
+| NFR-6 | T4 | H26 (check) | 7445a98 |
+| C-1 | T1, T4, T5 | H27 (int) | 7445a98 |
+| C-2 | T1 | H28 (int) | 7445a98 |
+| C-3 | T1 | H29 (int) | 7445a98 |
+| C-4 | T1 | H30 (int) | 7445a98 |
+| C-5 | T1 | H31 (int) | 7445a98 |
+| C-6 | T1 | H32 (int) | 7445a98 |
+| C-7 | T1 | H33 (int) | 7445a98 |
+| C-8 | T2, T4, T5 | H34 (int) | 7445a98 |
+| U-1 | T3 | H13 (via AC-19) | 7445a98 |
+| U-4 | T3 | H13 (via AC-19) | 7445a98 |
+| U-5 | T2, T3 | H13 (via AC-19) | 7445a98 |
+| U-6 | T2, T4 | H14 (via AC-20) | 7445a98 |
