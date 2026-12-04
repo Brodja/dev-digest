@@ -130,6 +130,9 @@ export function useSetAgentSkills() {
       qc.invalidateQueries({ queryKey: ["skill"] });
       qc.invalidateQueries({ queryKey: ["skill-stats"] });
       qc.invalidateQueries({ queryKey: ["agents"] });
+      // Which skills are linked decides the documents an agent inherits.
+      qc.invalidateQueries({ queryKey: ["agent-context"] });
+      qc.invalidateQueries({ queryKey: ["context"] });
     },
   });
 }

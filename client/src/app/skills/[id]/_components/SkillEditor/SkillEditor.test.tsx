@@ -56,13 +56,12 @@ describe("SkillEditor (skill page)", () => {
     expect(header.getByText("disabled")).toBeInTheDocument();
   });
 
-  it("has exactly the Config, Preview, Versions and Stats tabs", () => {
+  it("has exactly the Config, Preview, Versions, Stats and Context tabs", () => {
     render(<Host />);
-    for (const name of ["Config", "Preview", "Versions", "Stats"]) {
+    for (const name of ["Config", "Preview", "Versions", "Stats", "Context"]) {
       expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
     }
     expect(screen.queryByRole("button", { name: /^Evals/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Context/ })).not.toBeInTheDocument();
   });
 
   it("switching tabs keeps unsaved Config edits", () => {

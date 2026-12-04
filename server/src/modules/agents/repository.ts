@@ -225,7 +225,7 @@ export class AgentsRepository {
       .from(t.agentSkills)
       .innerJoin(t.skills, eq(t.agentSkills.skillId, t.skills.id))
       .where(eq(t.agentSkills.agentId, agentId))
-      .orderBy(asc(t.agentSkills.order));
+      .orderBy(asc(t.agentSkills.order), asc(t.agentSkills.skillId));
     return rows.map((r) => ({ skill: r.skill, order: r.order, enabled: r.enabled }));
   }
 
@@ -259,7 +259,33 @@ export class AgentsRepository {
           eq(t.skills.workspaceId, workspaceId),
         ),
       )
-      .orderBy(asc(t.agentSkills.order));
+      .orderBy(asc(t.agentSkills.order), asc(t.agentSkills.skillId));
+  }
+
+  /** The agent's enabled links, in link order (`order`, then `skill_id`). Skill state is not checked here. */
+  async enabledSkillLinks(agentId: string): Promise<{ skillId: string; order: number }[]> {
+    return this.db
+      .select({ skillId: t.agentSkills.skillId, order: t.agentSkills.order })
+      .from(t.agentSkills)
+      .where(and(eq(t.agentSkills.agentId, agentId), eq(t.agentSkills.enabled, true)))
+      .orderBy(asc(t.agentSkills.order), asc(t.agentSkills.skillId));
+  }
+
+  /** Enabled links of every agent of the workspace, by agent then link order. */
+  async enabledSkillLinksInWorkspace(
+    workspaceId: string,
+  ): Promise<{ agentId: string; agentName: string; skillId: string; order: number }[]> {
+    return this.db
+      .select({
+        agentId: t.agents.id,
+        agentName: t.agents.name,
+        skillId: t.agentSkills.skillId,
+        order: t.agentSkills.order,
+      })
+      .from(t.agentSkills)
+      .innerJoin(t.agents, eq(t.agents.id, t.agentSkills.agentId))
+      .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agentSkills.enabled, true)))
+      .orderBy(asc(t.agents.name), asc(t.agents.id), asc(t.agentSkills.order), asc(t.agentSkills.skillId));
   }
 
   /** The subset of `skillIds` that exist in this workspace. */

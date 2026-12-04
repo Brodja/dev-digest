@@ -14,6 +14,7 @@ import { isTrustedSkillSource } from '../../platform/skill-trust.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
+import { inheritedDocs } from '../_shared/context-lists.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
@@ -214,7 +215,7 @@ export class ReviewRunExecutor {
       // during the run applies from the next run (AC-37). Inside the try, so a failed
       // list read fails the run like a failed skill load (AC-46). No list → no
       // section and no rule, the prompt is unchanged.
-      const projectContext = await this.loadProjectContext(agent.id, repo.clonePath, runLog);
+      const projectContext = await this.loadProjectContext(agent.id, workspaceId, repo.clonePath, runLog);
 
       // PR intent (server/specs plan 002): fetched once per batch by executeRuns;
       // here only mapped to the prompt block and counted. None → prompt unchanged.
@@ -510,12 +511,19 @@ export class ReviewRunExecutor {
    */
   private async loadProjectContext(
     agentId: string,
+    workspaceId: string,
     clonePath: string | null,
     runLog: RunLogger,
   ): Promise<ProjectContextRun> {
     const paths = await this.agents.contextPaths(agentId);
-    if (paths.length === 0) return { docs: [], read: [], skipped: [] };
-    const run = await this.container.context.forRun(clonePath, paths);
+    const links = await this.agents.enabledSkillLinks(agentId);
+    const skillDocs = await this.container.skillsRepo.activeContextDocs(
+      workspaceId,
+      links.map((l) => l.skillId),
+    );
+    const inherited = inheritedDocs(paths, links, skillDocs);
+    if (paths.length === 0 && inherited.length === 0) return { docs: [], read: [], skipped: [] };
+    const run = await this.container.context.forRun(clonePath, paths, inherited);
     const tokens = run.read.reduce((n, d) => n + d.tokens, 0);
     runLog.info(`Project context: ${run.read.length} document(s), ${tokens} tokens, ${run.skipped.length} skipped`);
     return run;

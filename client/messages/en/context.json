@@ -39,5 +39,21 @@
   "usedBy": {
     "button": "Used by {count, plural, one {# agent} other {# agents}}",
     "menuLabel": "Agents using this document"
+  },
+  "checklist": {
+    "filterPlaceholder": "Filter documents…",
+    "noMatch": "No documents match “{q}”.",
+    "noDocuments": "No documents found in this repository.",
+    "noRepo": "Add or clone a repository to attach its documents. The attached paths are listed as not in a repository.",
+    "drag": "Drag to reorder",
+    "reorder": "Reorder {path} — the arrow keys move it up or down",
+    "moveUp": "Move up {path}",
+    "moveDown": "Move down {path}",
+    "preview": "Preview",
+    "previewOf": "Preview {path}",
+    "previewTitle": "Document preview",
+    "notInRepo": "not in {repo}",
+    "notInRepoHint": "Reviews of this repository's pull requests skip this document because it is not in the repository.",
+    "tokens": "{count} tokens"
   }
 }

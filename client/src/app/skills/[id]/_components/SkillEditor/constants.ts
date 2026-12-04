@@ -7,12 +7,13 @@ export interface SkillTab {
   icon: IconName;
 }
 
-/** The tabs of the skill page (client/specs/004). Context / Evals belong to later lessons. */
+/** The tabs of the skill page (client/specs/004). Evals belongs to a later lesson. */
 export const TABS: readonly SkillTab[] = [
   { key: "config", labelKey: "skill.tabs.config", icon: "Settings" },
   { key: "preview", labelKey: "skill.tabs.preview", icon: "Eye" },
   { key: "versions", labelKey: "skill.tabs.versions", icon: "History" },
   { key: "stats", labelKey: "skill.tabs.stats", icon: "BarChart" },
+  { key: "context", labelKey: "skill.tabs.context", icon: "FileText" },
 ];
 
 /** Valid `?tab=` values (the page falls back to config). */

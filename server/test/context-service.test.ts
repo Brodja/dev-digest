@@ -52,7 +52,8 @@ function makeService(contextRoots: string[] = []) {
   };
   const container = {
     db: {},
-    agentsRepo: { contextDocUsage: async () => [] },
+    agentsRepo: { contextDocUsage: async () => [], enabledSkillLinksInWorkspace: async () => [] },
+    skillsRepo: { activeContextDocs: async () => [] },
     config: { contextRoots },
     cloneFiles,
     tokenizer: { count: (s: string) => s.length },

@@ -80,13 +80,22 @@
       "config": "Config",
       "preview": "Preview",
       "versions": "Versions",
-      "stats": "Stats"
+      "stats": "Stats",
+      "context": "Context"
     },
     "version": "v{version}",
     "disabled": "disabled",
     "loadError": "Could not load this skill.",
     "notFound": "This skill does not exist (any more).",
-    "notFoundTitle": "Skill not found"
+    "notFoundTitle": "Skill not found",
+    "context": {
+      "title": "Project context to use",
+      "attached": "{count} attached",
+      "hint": "Any agent using this skill inherits these documents",
+      "serializesAs": "Serializes as",
+      "loadError": "Could not load this skill's documents.",
+      "saveFailed": "Could not save the document list — your change was undone. {message}"
+    }
   },
   "preview": {
     "title": "Preview",

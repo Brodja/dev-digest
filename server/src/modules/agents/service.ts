@@ -12,6 +12,7 @@ import type {
 } from '@devdigest/shared';
 import { ValidationError } from '../../platform/errors.js';
 import { AgentsRepository, type SkillLinkInput } from './repository.js';
+import { inheritedDocs } from '../_shared/context-lists.js';
 import { toAgentDto, toAgentListItemDto, toAgentVersionDto } from './helpers.js';
 
 /**
@@ -208,11 +209,17 @@ export class AgentsService {
   }
 
   /** 422 unless every id is unique and belongs to a skill of this workspace. */
-  private async contextList(agentId: string): Promise<AgentContextList> {
+  private async contextList(workspaceId: string, agentId: string): Promise<AgentContextList> {
+    const paths = await this.repo.contextPaths(agentId);
+    const links = await this.repo.enabledSkillLinks(agentId);
+    const docs = await this.container.skillsRepo.activeContextDocs(
+      workspaceId,
+      links.map((l) => l.skillId),
+    );
     return {
       agent_id: agentId,
-      paths: await this.repo.contextPaths(agentId),
-      inherited: [],
+      paths,
+      inherited: inheritedDocs(paths, links, docs),
       budget_tokens: this.container.config.contextBudgetTokens,
     };
   }
@@ -221,7 +228,7 @@ export class AgentsService {
   async getContext(workspaceId: string, agentId: string): Promise<AgentContextList | undefined> {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
-    return this.contextList(agentId);
+    return this.contextList(workspaceId, agentId);
   }
 
   /** PUT /agents/:id/context — replace the whole ordered list; no version bump. undefined → 404. */
@@ -233,7 +240,7 @@ export class AgentsService {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
     await this.repo.replaceContextPaths(agentId, paths);
-    return this.contextList(agentId);
+    return this.contextList(workspaceId, agentId);
   }
 
   private async assertSkillsUsable(workspaceId: string, skillIds: string[]): Promise<void> {

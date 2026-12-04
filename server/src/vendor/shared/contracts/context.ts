@@ -87,6 +87,14 @@ export const AgentContextList = z.object({
 });
 export type AgentContextList = z.infer<typeof AgentContextList>;
 
+/** C-7 - a skill's own document list. */
+export const SkillContextList = z.object({
+  skill_id: z.string().uuid(),
+  paths: z.array(z.string()),
+  budget_tokens: z.number().int().min(1),
+});
+export type SkillContextList = z.infer<typeof SkillContextList>;
+
 /** C-8 — request body of a list save (agent or skill). */
 export const ContextListReplace = z.object({
   paths: z

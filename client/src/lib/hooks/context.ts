@@ -10,6 +10,7 @@ import type {
   AgentContextList,
   ContextDocumentContent,
   ContextListing,
+  SkillContextList,
 } from "@devdigest/shared";
 
 export function useContextListing(repoId: string) {
@@ -82,6 +83,48 @@ export function useSetAgentContext() {
     },
     onSettled: () => {
       // "Used by" on the Project Context page depends on every agent's list.
+      qc.invalidateQueries({ queryKey: ["context"] });
+    },
+  });
+}
+
+/** The skill's own document list (C-7): paths in order inside the skill, run budget. */
+export function useSkillContext(skillId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["skill-context", skillId],
+    queryFn: () => api.get<SkillContextList>(`/skills/${skillId}/context`),
+    enabled: !!skillId,
+  });
+}
+
+export interface SetSkillContextInput {
+  skillId: string;
+  paths: string[];
+}
+
+/** Replace the skill's document list (PUT); optimistic like `useSetAgentContext`. */
+export function useSetSkillContext() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: LOCAL_ERROR_TOAST,
+    mutationFn: ({ skillId, paths }: SetSkillContextInput) =>
+      api.put<SkillContextList>(`/skills/${skillId}/context`, { paths }),
+    onMutate: async ({ skillId, paths }) => {
+      const key = ["skill-context", skillId];
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<SkillContextList>(key);
+      if (previous) qc.setQueryData<SkillContextList>(key, { ...previous, paths });
+      return { previous };
+    },
+    onError: (_err, { skillId }, ctx) => {
+      qc.setQueryData(["skill-context", skillId], ctx?.previous);
+    },
+    onSuccess: (data, { skillId }) => {
+      qc.setQueryData(["skill-context", skillId], data);
+    },
+    onSettled: () => {
+      // Every agent using the skill inherits its documents; "Used by" depends on them too.
+      qc.invalidateQueries({ queryKey: ["agent-context"] });
       qc.invalidateQueries({ queryKey: ["context"] });
     },
   });

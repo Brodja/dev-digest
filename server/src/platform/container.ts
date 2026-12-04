@@ -36,6 +36,7 @@ import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { SkillsService } from '../modules/skills/service.js';
+import { SkillsRepository } from '../modules/skills/repository.js';
 import { IntentService } from '../modules/intent/service.js';
 import { ContextService } from '../modules/context/service.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
@@ -94,6 +95,7 @@ export class Container {
   // `container.agentsRepo` instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _reviewRepo?: ReviewRepository;
+  private _skillsRepo?: SkillsRepository;
   private _skills?: SkillsService;
   private _intent?: IntentService;
   private _context?: ContextService;
@@ -129,6 +131,11 @@ export class Container {
 
   get agentsRepo(): AgentsRepository {
     return (this._agentsRepo ??= new AgentsRepository(this.db));
+  }
+
+  /** Shared skills repository: agents/context modules read skill documents through it. */
+  get skillsRepo(): SkillsRepository {
+    return (this._skillsRepo ??= new SkillsRepository(this.db));
   }
 
   get reviewRepo(): ReviewRepository {

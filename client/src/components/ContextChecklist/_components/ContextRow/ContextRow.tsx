@@ -1,4 +1,4 @@
-/* ContextRow — one document of the agent's Context tab: checkbox, name, folder, type badge,
+/* ContextRow — one document of a Context tab (agent or skill): checkbox, name, folder, type badge,
    tokens (or "not in <repo>"), Preview; attached rows add a grip (drag, ArrowUp / ArrowDown)
    and Move up / Move down buttons named with the path. */
 "use client";
@@ -41,8 +41,7 @@ export function ContextRow({
   onMove,
   onPreview,
 }: ContextRowProps) {
-  const t = useTranslations("agents");
-  const types = useTranslations("context");
+  const t = useTranslations("context");
   const { name, folder } = splitPath(row.path);
   const reorderable = row.attached && !filtering;
 
@@ -55,8 +54,8 @@ export function ContextRow({
       {row.attached ? (
         <button
           type="button"
-          aria-label={t("context.reorder", { path: row.path })}
-          title={t("context.drag")}
+          aria-label={t("checklist.reorder", { path: row.path })}
+          title={t("checklist.drag")}
           disabled={filtering}
           onKeyDown={(e) => {
             if (e.key === "ArrowUp" && index > 0) {
@@ -83,15 +82,15 @@ export function ContextRow({
         </span>
         {folder && <span style={s.folder}>{folder}</span>}
       </span>
-      <Badge {...badgeTone(row.type, SEV)}>{types(`types.${row.type}`)}</Badge>
+      <Badge {...badgeTone(row.type, SEV)}>{t(`types.${row.type}`)}</Badge>
       {!row.found ? (
-        <span style={s.missing} title={t("context.notInRepoHint")}>
-          {t("context.notInRepo", { repo: repoName })}
+        <span style={s.missing} title={t("checklist.notInRepoHint")}>
+          {t("checklist.notInRepo", { repo: repoName })}
         </span>
       ) : (
         row.tokens !== null && (
           <span className="tnum" style={s.tokens}>
-            {t("context.tokens", { count: formatTokens(row.tokens) })}
+            {t("checklist.tokens", { count: formatTokens(row.tokens) })}
           </span>
         )
       )}
@@ -101,7 +100,7 @@ export function ContextRow({
             kind="ghost"
             size="sm"
             icon="ArrowUp"
-            aria-label={t("context.moveUp", { path: row.path })}
+            aria-label={t("checklist.moveUp", { path: row.path })}
             disabled={filtering || index === 0}
             onClick={() => onMove(index, index - 1)}
           />
@@ -109,7 +108,7 @@ export function ContextRow({
             kind="ghost"
             size="sm"
             icon="ArrowDown"
-            aria-label={t("context.moveDown", { path: row.path })}
+            aria-label={t("checklist.moveDown", { path: row.path })}
             disabled={filtering || index === attachedCount - 1}
             onClick={() => onMove(index, index + 1)}
           />
@@ -118,11 +117,11 @@ export function ContextRow({
       <Button
         kind="secondary"
         size="sm"
-        aria-label={t("context.previewOf", { path: row.path })}
+        aria-label={t("checklist.previewOf", { path: row.path })}
         disabled={!canPreview || !row.found}
         onClick={onPreview}
       >
-        {t("context.preview")}
+        {t("checklist.preview")}
       </Button>
     </li>
   );

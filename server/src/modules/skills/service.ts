@@ -2,6 +2,7 @@ import type {
   ArchiveReader,
   Skill,
   SkillDetail,
+  SkillContextList,
   SkillImportPreview,
   SkillListItem,
   SkillSource,
@@ -10,6 +11,7 @@ import type {
   SkillVersion,
 } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
+import type { AppConfig } from '../../platform/config.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { SkillsRepository } from './repository.js';
 import {
@@ -67,6 +69,7 @@ export interface SkillUpload {
 export interface SkillsDeps {
   readonly db: Db;
   readonly archive: ArchiveReader;
+  readonly config: Pick<AppConfig, 'contextBudgetTokens'>;
 }
 
 export class SkillsService {
@@ -146,6 +149,31 @@ export class SkillsService {
       this.repo.usageTotals(workspaceId, id),
     ]);
     return toSkillStatsDto(skill, versionCount, usage, totals);
+  }
+
+  private async contextList(skillId: string): Promise<SkillContextList> {
+    return {
+      skill_id: skillId,
+      paths: await this.repo.contextPaths(skillId),
+      budget_tokens: this.deps.config.contextBudgetTokens,
+    };
+  }
+
+  /** GET /skills/:id/context — the skill's own document list. undefined → 404. */
+  async getContext(workspaceId: string, id: string): Promise<SkillContextList | undefined> {
+    if (!(await this.repo.getById(workspaceId, id))) return undefined;
+    return this.contextList(id);
+  }
+
+  /** PUT /skills/:id/context — replace the whole ordered list; no version bump. undefined → 404. */
+  async replaceContext(
+    workspaceId: string,
+    id: string,
+    paths: string[],
+  ): Promise<SkillContextList | undefined> {
+    if (!(await this.repo.getById(workspaceId, id))) return undefined;
+    await this.repo.replaceContextPaths(id, paths);
+    return this.contextList(id);
   }
 
   private async requireSkill(workspaceId: string, id: string) {

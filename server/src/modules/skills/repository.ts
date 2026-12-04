@@ -338,6 +338,55 @@ export class SkillsRepository {
     return rows.length > 0;
   }
 
+  /** The skill's own document paths in prompt order (position ascending). */
+  async contextPaths(skillId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ path: t.skillContextDocs.path })
+      .from(t.skillContextDocs)
+      .where(eq(t.skillContextDocs.skillId, skillId))
+      .orderBy(asc(t.skillContextDocs.position));
+    return rows.map((r) => r.path);
+  }
+
+  /**
+   * Replace the skill's document list (positions 0…n-1) in one transaction. Locks the skill
+   * row first so parallel saves serialize. Never touches `skills.version` or `skill_versions`:
+   * attaching documents is not a body change.
+   */
+  async replaceContextPaths(skillId: string, paths: string[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.select({ id: t.skills.id }).from(t.skills).where(eq(t.skills.id, skillId)).for('update');
+      await tx.delete(t.skillContextDocs).where(eq(t.skillContextDocs.skillId, skillId));
+      if (paths.length === 0) return;
+      await tx
+        .insert(t.skillContextDocs)
+        .values(paths.map((path, position) => ({ skillId, position, path })));
+    });
+  }
+
+  /**
+   * The documents of the workspace's ENABLED skills (optionally only `skillIds`), each skill's
+   * paths by position. Link state is the caller's concern (agents repository).
+   */
+  async activeContextDocs(
+    workspaceId: string,
+    skillIds?: string[],
+  ): Promise<{ skillId: string; skillName: string; path: string }[]> {
+    if (skillIds && skillIds.length === 0) return [];
+    return this.db
+      .select({ skillId: t.skills.id, skillName: t.skills.name, path: t.skillContextDocs.path })
+      .from(t.skillContextDocs)
+      .innerJoin(t.skills, eq(t.skills.id, t.skillContextDocs.skillId))
+      .where(
+        and(
+          eq(t.skills.workspaceId, workspaceId),
+          eq(t.skills.enabled, true),
+          ...(skillIds ? [inArray(t.skills.id, skillIds)] : []),
+        ),
+      )
+      .orderBy(asc(t.skills.id), asc(t.skillContextDocs.position));
+  }
+
   /** Agents that link this skill (any link state), by agent name. */
   async usedBy(skillId: string): Promise<{ id: string; name: string }[]> {
     return this.db

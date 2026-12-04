@@ -1,6 +1,6 @@
 /* SkillEditor — the skill page body (screen_skills.jsx): a header (type icon,
    mono name, type chip, version, source / untrusted / disabled) and the tabs
-   Config, Preview, Versions, Stats. */
+   Config, Preview, Versions, Stats, Context. */
 "use client";
 
 import React from "react";
@@ -13,6 +13,7 @@ import { ConfigTab } from "./_components/ConfigTab";
 import { PreviewTab } from "./_components/PreviewTab";
 import { VersionsTab } from "./_components/VersionsTab";
 import { StatsTab } from "./_components/StatsTab";
+import { ContextTab } from "./_components/ContextTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
 
@@ -59,6 +60,7 @@ export function SkillEditor({ skill, tab, onTab }: { skill: Skill; tab: string; 
         {tab === "preview" && <PreviewTab skill={skill} />}
         {tab === "versions" && <VersionsTab skill={skill} />}
         {tab === "stats" && <StatsTab skillId={skill.id} />}
+        {tab === "context" && <ContextTab skillId={skill.id} />}
       </div>
     </div>
   );

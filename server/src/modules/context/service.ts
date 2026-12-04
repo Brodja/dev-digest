@@ -5,6 +5,7 @@ import type {
   ContextDocumentContent,
   ContextListing,
   ContextUsedBy,
+  InheritedDoc,
   Tokenizer,
   TraceSpecRead,
   TraceSpecSkipped,
@@ -12,6 +13,7 @@ import type {
 import type { Db } from '../../db/client.js';
 import type { AppConfig } from '../../platform/config.js';
 import { NotFoundError } from '../../platform/errors.js';
+import { inheritedDocs, skillVia, type SkillDoc } from '../_shared/context-lists.js';
 import { ContextRepository } from './repository.js';
 import {
   IO_CONCURRENCY,
@@ -45,7 +47,7 @@ export interface ProjectContextRun {
 }
 
 type Loaded =
-  | { ok: true; path: string; text: string; tokens: number }
+  | { ok: true; path: string; via: string; text: string; tokens: number }
   | { ok: false; path: string; reason: TraceSpecSkipped['reason'] };
 
 /**
@@ -62,6 +64,13 @@ export interface ContextDeps {
   /** Agents whose own list holds each path (`container.agentsRepo`). */
   readonly agentsRepo: {
     contextDocUsage(workspaceId: string): Promise<{ path: string; agentId: string; agentName: string }[]>;
+    enabledSkillLinksInWorkspace(
+      workspaceId: string,
+    ): Promise<{ agentId: string; agentName: string; skillId: string; order: number }[]>;
+  };
+  /** Documents of active skills (`container.skillsRepo`). */
+  readonly skillsRepo: {
+    activeContextDocs(workspaceId: string, skillIds?: string[]): Promise<SkillDoc[]>;
   };
   /** Last sync time of the clone (`container.repoIntel`). */
   readonly repoIntel: { getIndexState(repoId: string): Promise<{ updatedAt: Date }> };
@@ -107,14 +116,44 @@ export class ContextService {
     return this.deps.tokenizer.count(renderProjectContextBlock({ path, text }));
   }
 
-  /** Agents whose own list holds each path (C-3, `via: 'agent'`), one entry per agent. */
+  /**
+   * Agents that use each path (C-3), one entry per agent: `agent` when the path is in its own
+   * list, else `skill:<name>` of the first active skill passing it (own wins).
+   */
   private async usedByPath(workspaceId: string): Promise<Map<string, ContextUsedBy[]>> {
+    const { agentsRepo, skillsRepo } = this.deps;
+    const [own, links, docs] = await Promise.all([
+      agentsRepo.contextDocUsage(workspaceId),
+      agentsRepo.enabledSkillLinksInWorkspace(workspaceId),
+      skillsRepo.activeContextDocs(workspaceId),
+    ]);
     const byPathMap = new Map<string, ContextUsedBy[]>();
-    for (const r of await this.deps.agentsRepo.contextDocUsage(workspaceId)) {
-      const list = byPathMap.get(r.path) ?? [];
-      if (list.some((u) => u.agent_id === r.agentId)) continue;
-      list.push({ agent_id: r.agentId, agent_name: r.agentName, via: 'agent' });
-      byPathMap.set(r.path, list);
+    const add = (path: string, u: ContextUsedBy) => {
+      const list = byPathMap.get(path) ?? [];
+      list.push(u);
+      byPathMap.set(path, list);
+    };
+    const ownByAgent = new Map<string, string[]>();
+    for (const r of own) {
+      const paths = ownByAgent.get(r.agentId) ?? [];
+      if (paths.includes(r.path)) continue;
+      paths.push(r.path);
+      ownByAgent.set(r.agentId, paths);
+      add(r.path, { agent_id: r.agentId, agent_name: r.agentName, via: 'agent' });
+    }
+    const linksByAgent = new Map<string, { name: string; links: { skillId: string; order: number }[] }>();
+    for (const l of links) {
+      const e = linksByAgent.get(l.agentId) ?? { name: l.agentName, links: [] };
+      e.links.push({ skillId: l.skillId, order: l.order });
+      linksByAgent.set(l.agentId, e);
+    }
+    for (const [agentId, { name, links: agentLinks }] of linksByAgent) {
+      for (const d of inheritedDocs(ownByAgent.get(agentId) ?? [], agentLinks, docs)) {
+        add(d.path, { agent_id: agentId, agent_name: name, via: skillVia(d.skill_name) });
+      }
+    }
+    for (const list of byPathMap.values()) {
+      list.sort((a, b) => a.agent_name.localeCompare(b.agent_name) || a.agent_id.localeCompare(b.agent_id));
     }
     return byPathMap;
   }
@@ -181,13 +220,21 @@ export class ContextService {
    * (`clonePath` null) → every path is `missing`. Reads only through `cloneFiles` (inside
    * the clone, 2 MiB per file); never touches git or GitHub, never logs document text.
    */
-  async forRun(clonePath: string | null, paths: readonly string[]): Promise<ProjectContextRun> {
+  async forRun(
+    clonePath: string | null,
+    paths: readonly string[],
+    inherited: readonly InheritedDoc[] = [],
+  ): Promise<ProjectContextRun> {
     const files = this.deps.cloneFiles;
-    const loaded = await mapLimit(paths, IO_CONCURRENCY, async (path): Promise<Loaded> => {
+    const items = [
+      ...paths.map((path) => ({ path, via: 'agent' })),
+      ...inherited.map((d) => ({ path: d.path, via: skillVia(d.skill_name) })),
+    ];
+    const loaded = await mapLimit(items, IO_CONCURRENCY, async ({ path, via }): Promise<Loaded> => {
       if (!clonePath) return { ok: false, path, reason: 'missing' };
       const r = await files.readText(clonePath, path, MAX_CHECKOUT_FILE_BYTES);
       return r.ok
-        ? { ok: true, path, text: r.text, tokens: this.tokensOf(path, r.text) }
+        ? { ok: true, path, via, text: r.text, tokens: this.tokensOf(path, r.text) }
         : { ok: false, path, reason: r.reason };
     });
 
@@ -203,7 +250,7 @@ export class ContextService {
         run.skipped.push({ path: l.path, reason: 'over_budget' });
       } else {
         run.docs.push({ path: l.path, text: l.text });
-        run.read.push({ path: l.path, type: docTypeOf(l.path), tokens: l.tokens, via: 'agent' });
+        run.read.push({ path: l.path, type: docTypeOf(l.path), tokens: l.tokens, via: l.via });
       }
     }
     return run;

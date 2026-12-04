@@ -60,6 +60,9 @@ function invalidateSkill(qc: ReturnType<typeof useQueryClient>, id: string) {
   qc.invalidateQueries({ queryKey: ["skill", id] });
   qc.invalidateQueries({ queryKey: ["skill-versions", id] });
   qc.invalidateQueries({ queryKey: ["skill-stats", id] });
+  // An enabled switch changes the documents agents inherit from it.
+  qc.invalidateQueries({ queryKey: ["agent-context"] });
+  qc.invalidateQueries({ queryKey: ["context"] });
 }
 
 /** Callers show their own error (card toast, editor inline), not the global toast. */
@@ -114,6 +117,9 @@ export function useDeleteSkill() {
       qc.removeQueries({ queryKey: ["skill-stats", id] });
       // Its links went by cascade.
       qc.invalidateQueries({ queryKey: ["agent-skills"] });
+      qc.removeQueries({ queryKey: ["skill-context", id] });
+      qc.invalidateQueries({ queryKey: ["agent-context"] });
+      qc.invalidateQueries({ queryKey: ["context"] });
     },
   });
 }

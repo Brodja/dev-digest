@@ -121,7 +121,8 @@ describe('forRun — what a run reads from the clone (AC-36, AC-38, AC-39, AC-40
         },
       },
       tokenizer: stubTokenizer,
-      agentsRepo: { contextDocUsage: async () => [] },
+      agentsRepo: { contextDocUsage: async () => [], enabledSkillLinksInWorkspace: async () => [] },
+      skillsRepo: { activeContextDocs: async () => [] },
       repoIntel: { getIndexState: async () => ({ updatedAt: new Date() }) },
       get github(): never {
         counts.github++;
