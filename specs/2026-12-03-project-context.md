@@ -1,6 +1,6 @@
 # Spec: Project Context — attach repo documents to agents and skills
 Spec ID: SPEC-2026-12-03-project-context
-Status: approved
+Status: implemented — plans 006–009 built and verified; AC-49 checked by hand on the fixture repo (2026-12-04)
 Supersedes: —
 Date: 2026-12-03 · Packages: server, client, reviewer-core (+ one e2e flow) · Sources: user brief (L05 lab); design: lab-project-context-1.png (Project Context page), lab-project-context-2.png (Agent → Context), lab-project-context-3.png (Skill → Context), lab-project-context-4.png (Trace: Specs read, Prompt assembly); code: run-executor, reviewer-core prompt assembly, trace contract, agents/skills modules, repo clones
 
