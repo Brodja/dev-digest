@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { SkillType } from '@devdigest/shared';
+import { ContextListReplace, SkillType } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { SkillBody, SkillDescription, SkillName } from '../_shared/skill-fields.js';
@@ -20,6 +20,8 @@ import { IMPORT_BODY_LIMIT_BYTES } from './constants.js';
  *   GET    /skills/:id/versions → body history, newest first (client/specs/004)
  *   POST   /skills/:id/restore  → { version } → that body becomes the next version
  *   GET    /skills/:id/stats    → agents that link it + version count
+ *   GET    /skills/:id/context  → the skill's own document list (C-7)
+ *   PUT    /skills/:id/context  → replace it { paths } (no version bump)
  * Linking skills to an agent lives in the agents module (/agents/:id/skills).
  */
 
@@ -121,6 +123,24 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
       return service.restore(workspaceId, req.params.id, req.body.version);
+    },
+  );
+
+  app.get('/skills/:id/context', { schema: { params: IdParams } }, async (req) => {
+    const { workspaceId } = await getContext(app.container, req);
+    const list = await service.getContext(workspaceId, req.params.id);
+    if (!list) throw new NotFoundError('Skill not found');
+    return list;
+  });
+
+  app.put(
+    '/skills/:id/context',
+    { schema: { params: IdParams, body: ContextListReplace } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const list = await service.replaceContext(workspaceId, req.params.id, req.body.paths);
+      if (!list) throw new NotFoundError('Skill not found');
+      return list;
     },
   );
 

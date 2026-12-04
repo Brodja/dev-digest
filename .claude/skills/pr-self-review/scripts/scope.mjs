@@ -31,13 +31,15 @@ for (const f of files) {
 const live = files.filter((f) => f.status !== 'D');
 const pkgs = new Set(live.map((f) => f.pkg).filter(Boolean));
 if (pkgs.has('reviewer-core')) pkgs.add('server'); // server typecheck compiles reviewer-core/src
+// From the repo root, never `cd <pkg>`: on Windows `cd server` in Git Bash breaks fnm (routing.md §3).
 const COMMANDS = {
-  client: ['cd client && pnpm typecheck', 'cd client && pnpm test'],
-  server: ['cd server && pnpm typecheck', "cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'"],
-  'reviewer-core': ['cd reviewer-core && npm run typecheck', 'cd reviewer-core && npm test'],
-  e2e: ['cd e2e && npm run typecheck'],
+  client: ['pnpm -C client typecheck', 'pnpm -C client test'],
+  server: ['pnpm -C server typecheck', "pnpm -C server exec vitest run --exclude '**/*.it.test.ts'"],
+  'reviewer-core': ['npm --prefix reviewer-core run typecheck', 'npm --prefix reviewer-core test'],
+  'mcp-server': ['pnpm -C mcp-server typecheck', 'pnpm -C mcp-server test'],
+  e2e: ['npm --prefix e2e run typecheck'],
 };
-const order = ['reviewer-core', 'server', 'client', 'e2e'].filter((p) => pkgs.has(p));
+const order = ['reviewer-core', 'server', 'client', 'mcp-server', 'e2e'].filter((p) => pkgs.has(p));
 console.log('\ndeterministic checks (run in this order, from the repo root):');
 if (order.length === 0) console.log('  none: no package code changed');
 for (const p of order) for (const c of COMMANDS[p]) console.log(`  ${c}`);
@@ -60,4 +62,4 @@ console.log(flags.length || notes.length ? [...flags, ...notes].join('\n') : '  
 
 const by = (s) => files.filter((f) => f.surface === s).length;
 const untracked = files.filter((f) => f.status === '?').length;
-console.log(`\nsummary  files ${files.length} · client ${by('client')} · backend ${by('backend')} · e2e ${by('e2e')} · rest ${by('rest')} · untracked ${untracked}`);
+console.log(`\nsummary  files ${files.length} · client ${by('client')} · backend ${by('backend')} · mcp ${by('mcp')} · e2e ${by('e2e')} · rest ${by('rest')} · untracked ${untracked}`);

@@ -39,7 +39,14 @@
       "intentStaleTitle": "The PR changed after this intent was computed",
       "memoryPulled": "Memory pulled",
       "specsRead": "Specs read",
-      "items": "{count, plural, one {# item} other {# items}}",
+      "specTokens": "{count, number} tok",
+      "skipReason": {
+        "missing": "missing",
+        "unreadable": "unreadable",
+        "too_large": "too large",
+        "over_budget": "over budget"
+      },
+      "items":"{count, plural, one {# item} other {# items}}",
       "none": "none"
     },
     "stat": {
@@ -60,7 +67,9 @@
       "untrustedSkill": "Imported skill — sent as untrusted data",
       "memory": "Memory (dynamic)",
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
-      "specs": "Project context (dynamic)",
+      "specs": "Project context — attached specs (untrusted)",
+      "specsTokens": "{count, number} tokens",
+      "specsPerCall": "sent with each of {count} calls",
       "callers": "Callers of changed symbols — repo-intel (dynamic)",
       "user": "User / diff (dynamic)",
       "copy": "Copy",

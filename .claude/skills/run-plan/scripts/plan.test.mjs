@@ -1,0 +1,373 @@
+// Deterministic checks for plan.mjs — no LLM, no git, no files written.
+//
+//   node --test .claude/skills/run-plan/scripts/plan.test.mjs
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  idsIn, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
+  ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
+  taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides, splitCommand, notRunnable, extraChecks,
+} from './plan.mjs';
+
+const PLAN_REL = 'docs/plans/006-sample-feature.md';
+const SPEC_REL = 'server/specs/2026-12-04-sample-feature.md';
+const read = (rel) => readFileSync(new URL(`./fixtures/${rel}`, import.meta.url), 'utf8');
+const planText = read(PLAN_REL);
+const specText0 = read(SPEC_REL);
+const plan = () => parsePlan(planText, PLAN_REL);
+const spec = () => parseSpec(specText0);
+
+describe('idsIn', () => {
+  test('finds AC, NFR, EC, C and U in order, once each', () => {
+    assert.deepEqual(idsIn('AC-1, C-1 (NFR-1) · AC-1 · U-2 · EC-3'), ['AC-1', 'C-1', 'NFR-1', 'U-2', 'EC-3']);
+  });
+  test('does not read C-n inside AC-n, EC-n or a Spec ID, nor U-n inside US-n', () => {
+    assert.deepEqual(idsIn('AC-4 EC-2 SPEC-2026-12-04-x US-1'), ['AC-4', 'EC-2']);
+  });
+});
+
+describe('parsePlan', () => {
+  test('header: number, status, mode, spec ID and status at planning', () => {
+    const p = plan();
+    assert.equal(p.nnn, '006');
+    assert.equal(p.status, 'approved');
+    assert.equal(p.mode, 'multi-agent');
+    assert.equal(p.specId, 'SPEC-2026-12-04-sample-feature');
+    assert.equal(p.specStatusAtPlanning, 'approved');
+  });
+  test('spec path: the href resolved against docs/plans/ comes first', () => {
+    assert.deepEqual(specCandidates(PLAN_REL, plan().specLink), [SPEC_REL]);
+  });
+  test('tasks with group, cited IDs, Owns, Depends on, Verify', () => {
+    const [t1, t2, t3] = plan().tasks;
+    assert.deepEqual([t1.id, t1.group, t2.group, t3.group], ['T1', 'A', 'A', 'B']);
+    assert.deepEqual(t1.ids, ['AC-1', 'C-1', 'NFR-1']);
+    assert.deepEqual(t1.owns, ['server/src/modules/samples/', 'server/src/vendor/shared/contracts/samples.ts']);
+    assert.deepEqual(t2.dependsOn, ['T1']);
+    assert.equal(t2.dbGenerate, true);
+    assert.equal(t1.dbGenerate, false);
+    assert.deepEqual(t1.verify, ['pnpm -C server typecheck', 'pnpm -C server exec vitest run test/samples.test.ts']);
+    assert.ok(t1.hasAcceptance && t3.hasAcceptance);
+    assert.match(t1.insights, /RunBus/);
+    assert.ok(t1.text.startsWith('#### T1 — Contract and route'));
+    assert.ok(!t1.text.includes('#### T2'));
+  });
+  test('§10 handoff items, two on one line; §9 flags', () => {
+    const p = plan();
+    assert.deepEqual(p.handoff.map((h) => h.id), ['H1', 'H2', 'H3']);
+    assert.deepEqual(p.handoff[0].ids, ['AC-1', 'C-1']);
+    assert.ok(!p.handoff[0].text.includes('H2'));
+    assert.equal(p.s9.it, false);
+    assert.equal(p.s9.manual, 2);
+    assert.match(p.contracts, /Sample/);
+  });
+  test('integration tests in §9: an exclude does not count, a run of .it.test does', () => {
+    assert.equal(runsIntegration("`pnpm -C server exec vitest run --exclude '**/*.it.test.ts'`"), false);
+    assert.equal(runsIntegration('`pnpm -C server exec vitest run .it.test` (Docker)'), true);
+    assert.equal(runsIntegration('`pnpm -C server test`'), true);
+  });
+});
+
+describe('parseSpec', () => {
+  test('status, ID, no open markers', () => {
+    const s = spec();
+    assert.equal(s.status, 'approved');
+    assert.equal(s.specId, 'SPEC-2026-12-04-sample-feature');
+    assert.equal(s.clarifications.length, 0);
+  });
+  test('AC with its Verify line; struck-out AC skipped', () => {
+    const s = spec();
+    assert.match(s.items.get('AC-1').text, /\*Verify:\* integration/);
+    assert.equal(s.items.has('AC-3'), false);
+  });
+  test('C-n groups its table rows under the header; internal rows have no ID', () => {
+    const c = spec().items.get('C-1');
+    assert.equal(c.rows.length, 2);
+    assert.match(c.text, /^\| ID \| Shape/);
+    assert.match(c.text, /total_count/);
+    assert.ok(!c.text.includes('SampleRow'));
+  });
+  test('U-n bullets and EC → AC links', () => {
+    const s = spec();
+    assert.match(s.items.get('U-1').text, /never as HTML/);
+    assert.deepEqual(s.items.get('EC-1').links, ['AC-1']);
+  });
+  test('an open [NEEDS CLARIFICATION] is found with its line', () => {
+    const s = parseSpec('Status: approved\n- **AC-1** x [NEEDS CLARIFICATION: which?]\n');
+    assert.deepEqual(s.clarifications.map((c) => c.line), [2]);
+  });
+});
+
+describe('slices', () => {
+  test('implementer slice: own tasks, cited spec text with linked edge cases, plan §6', () => {
+    const out = sliceTasks(plan(), spec(), ['T1'], { planPath: PLAN_REL, specPath: SPEC_REL });
+    assert.match(out, /#### T1 — Contract and route/);
+    assert.ok(!out.includes('#### T3'));
+    assert.match(out, /\*\*AC-1\*\* \(US-1\) WHEN the user opens/);
+    assert.match(out, /\*\*EC-1\*\*/);
+    assert.match(out, /\*\*NFR-1\*\*/);
+    assert.match(out, /total_count/);
+    assert.ok(!out.includes('**AC-2**'));
+    assert.match(out, /Status: approved · Mode: multi-agent/);
+    assert.match(out, /## Plan §6/);
+  });
+  test('an unknown task ID throws', () => {
+    assert.throws(() => sliceTasks(plan(), spec(), ['T9']), /T9/);
+  });
+  test('handoff slice: H items, their spec text, every contract, Owns per task', () => {
+    const out = sliceHandoff(plan(), spec(), { planPath: PLAN_REL, specPath: SPEC_REL });
+    assert.match(out, /- \*\*H1\*\* → AC-1, C-1/);
+    assert.match(out, /\*\*AC-2\*\*/);
+    assert.match(out, /total_count/);
+    assert.match(out, /- T3: `client\/src\/app\/samples\/\*\*`/);
+  });
+  test('a cited ID the spec lacks is named, not dropped', () => {
+    assert.match(specText(spec(), ['AC-1', 'AC-9']), /not in the spec: AC-9/);
+  });
+});
+
+describe('§12 decisions in the slices (retro 006, B1)', () => {
+  const meta = { planPath: PLAN_REL, specPath: SPEC_REL };
+  test('task references: single, listed and ranges', () => {
+    assert.deepEqual(taskRefs('→ T1…T3'), ['T1', 'T2', 'T3']);
+    assert.deepEqual(taskRefs('(T2, T4); T1...T2 and T5–T6'), ['T1', 'T2', 'T4', 'T5', 'T6']);
+    assert.deepEqual(taskRefs('EPERM skip (H4)'), []);
+  });
+  test('nested form: one entry per bullet with its continuation lines, tasks and H items', () => {
+    const d = plan().decisions;
+    assert.equal(d.length, 3);
+    assert.deepEqual(d[0].tasks, ['T1', 'T2', 'T3']);
+    assert.deepEqual(d[1].tasks, ['T3']);
+    assert.deepEqual([d[2].tasks, d[2].hs], [['T1'], ['H3']]);
+    assert.match(d[2].text, /before paging[\s\S]*refined 2026-12-04 at the checkpoint, B1/);
+    assert.ok(!d.some((e) => /Cross-model|Back to spec-creator/.test(e.text)));
+  });
+  test('one-line template form', () => {
+    const d = parseDecisions(['- **Decisions:** 2026-12-04 — Q: x → A: "y" → T2', '- **Back to spec-creator:** none']);
+    assert.deepEqual(d.map((e) => e.tasks), [['T2']]);
+  });
+  test('decisionsFor: those naming one of the tasks, plus those naming no task and no H item', () => {
+    const d = [...plan().decisions, { text: 'general', tasks: [], hs: [] }, { text: 'tests only', tasks: [], hs: ['H1'] }];
+    assert.deepEqual(decisionsFor(d, ['T3']).map((e) => e.text.slice(0, 40)), [d[0], d[1], d[3]].map((e) => e.text.slice(0, 40)));
+  });
+  test('implementer slice carries the decisions of its tasks only', () => {
+    const t3 = sliceTasks(plan(), spec(), ['T3'], meta);
+    assert.match(t3, /## Plan §12 — decisions for these tasks[^\n]*\n- 2026-12-04 — Q: execution mode/);
+    assert.match(t3, /samples\.empty/);
+    assert.ok(!t3.includes('before paging'));
+    assert.match(sliceTasks(plan(), spec(), ['T1'], meta), /`total_count` counts rows before paging/);
+  });
+  test('handoff slice carries every decision and the planner\'s test-writer note', () => {
+    const out = sliceHandoff(plan(), spec(), meta);
+    assert.match(out, /## Plan §12 — decisions/);
+    assert.match(out, /before paging[\s\S]*refined 2026-12-04 at the checkpoint, B1/);
+    assert.match(out, /samples\.empty/);
+    assert.match(out, /Note: int = `server\/test\/samples\.it\.test\.ts`/);
+  });
+  test('a plan without §12 says none', () => {
+    const p = parsePlan(planText.split('## 12.')[0], PLAN_REL);
+    assert.deepEqual(p.decisions, []);
+    assert.match(sliceHandoff(p, spec(), meta), /## Plan §12 — decisions[^\n]*\nnone\n/);
+  });
+});
+
+describe('test-writer sides (retro 006)', () => {
+  const meta = { planPath: PLAN_REL, specPath: SPEC_REL };
+  test('items go to the sides of the tasks citing them; integration-only items to the server', () => {
+    assert.deepEqual(handoffSides(plan()), { server: ['H1', 'H2', 'H3'], client: ['H2'] });
+  });
+  test('a side slice: only its items, an item of both sides marked, only its Owns', () => {
+    const out = sliceHandoff(plan(), spec(), meta, { side: 'client' });
+    assert.match(out, /^# Handoff slice — Plan 006 \(test-writer · client\)/);
+    assert.match(out, /Your side: client — test files only in client\/src/);
+    assert.match(out, /- \*\*H2\*\* → AC-2 — unit — empty state text \(both sides\)/);
+    assert.ok(!out.includes('**H1**') && !out.includes('**H3**'));
+    assert.match(out, /- T3: `client\/src\/app\/samples\/\*\*`/);
+    assert.ok(!out.includes('- T1:'));
+    assert.match(out, /before paging/, 'decisions are not filtered by side');
+  });
+  test('an item no task explains goes to the sides the plan touches, not to every side', () => {
+    const serverOnly = plan().tasks.filter((t) => t.id !== 'T3');
+    const h = { id: 'H9', text: '**H9** → AC-9 — unit — x', ids: ['AC-9'] };
+    assert.deepEqual(itemSides(h, serverOnly), ['server']);
+    assert.deepEqual(itemSides(h, plan().tasks), ['server', 'client']);
+    assert.deepEqual(handoffSides({ ...plan(), tasks: serverOnly, handoff: [h] }), { server: ['H9'] });
+  });
+  test('an unknown side throws', () => {
+    assert.throws(() => sliceHandoff(plan(), spec(), meta, { side: 'e2e' }), /unknown side 'e2e'/);
+  });
+});
+
+describe('checks that need the running stack', () => {
+  test('§9: tagged, curl and browser lines are stack checks and count as manual', () => {
+    const { s9 } = plan();
+    assert.equal(s9.stack.length, 2);
+    assert.match(s9.stack[1], /^manual \(stack\): `curl -s http:\/\/localhost:3001\/samples`/);
+  });
+  test('a task whose Verify needs the stack gets a warning', () => {
+    const p = parsePlan(planText.replace('- **Verify:** `pnpm -C client typecheck`', '- **Verify:** `pnpm -C client typecheck` · `curl -s localhost:3001/samples`'), PLAN_REL);
+    assert.equal(p.tasks[2].stack, true);
+    assert.equal(p.tasks[0].stack, false);
+    const r = preflightReport({ plan: p, spec: spec(), specPath: SPEC_REL });
+    assert.match(r.warnings.join('\n'), /T3 Verify\/Acceptance needs the running stack/);
+  });
+});
+
+describe('§9 checks that are not vitest or typecheck (retro 008/009)', () => {
+  const NFR8 = "git diff --name-only main -- '*package.json' '*pnpm-lock.yaml' '*package-lock.json'";
+  const DEPCRUISE = 'pnpm -C server exec depcruise src ../reviewer-core/src --config ../.claude/skills/onion-architecture/depcruise.config.cjs';
+  const withS9 = (extra, handoff = '') => parsePlan(planText.replace('## 10. Handoff', `${extra}\n\n## 10. Handoff`).replace('- plan-verifier: the spec', `${handoff}\n- plan-verifier: the spec`), PLAN_REL);
+
+  test('splitCommand: quotes kept as one argument, shell operators refused', () => {
+    assert.deepEqual(splitCommand(NFR8), ['git', 'diff', '--name-only', 'main', '--', '*package.json', '*pnpm-lock.yaml', '*package-lock.json']);
+    assert.deepEqual(splitCommand('git grep "a b" -- x'), ['git', 'grep', 'a b', '--', 'x']);
+    for (const bad of ['git diff | cat', 'git diff && rm x', 'git diff > out', 'echo `id`', 'echo $(id)', "git diff 'open"]) assert.equal(splitCommand(bad), null, bad);
+  });
+  test('only read-only git and the depcruise gate may run', () => {
+    assert.equal(notRunnable(splitCommand(NFR8)), null);
+    assert.equal(notRunnable(splitCommand('git diff --no-index a.ts b.ts')), null);
+    assert.equal(notRunnable(splitCommand(DEPCRUISE)), null);
+    assert.match(notRunnable(splitCommand('git checkout main')), /git checkout is not on the read-only list/);
+    assert.match(notRunnable(splitCommand('git diff --output=x.txt main')), /writes or opens a pager/);
+    assert.match(notRunnable(splitCommand('git -c core.pager=x diff')), /not on the read-only list/);
+    assert.match(notRunnable(splitCommand('pnpm -C server db:generate')), /pnpm is not on the read-only list/);
+    assert.match(notRunnable(splitCommand('bash scripts/e2e.sh')), /bash is not on the read-only list/);
+    assert.match(notRunnable(splitCommand('git diff a | cat')), /not a plain command/);
+  });
+  test('depcruise may not write a file: --output-to and -f in every form are refused', () => {
+    for (const w of ['--output-to x.txt', '--output-to=x.txt', '-f x.txt', '-fx.txt']) {
+      assert.match(notRunnable(splitCommand(`${DEPCRUISE} ${w}`)), /^depcruise with (--output-to|-f)\S* writes a file$/, w);
+    }
+    assert.equal(notRunnable(splitCommand(`${DEPCRUISE} --focus src/modules --output-type err`)), null);
+  });
+  test('the fixture §9 has suites and manual lines only: nothing extra to run', () => {
+    assert.deepEqual(plan().s9.checks, []);
+  });
+  test('a git diff and the depcruise gate in §9 become checks with what the plan expects of them', () => {
+    const p = withS9(`- NFR-1: \`${NFR8}\` prints nothing\n- \`${DEPCRUISE}\`: 0 errors, ≤ 20 warnings\n- \`git diff --no-index server/a.ts client/a.ts\` prints nothing`);
+    assert.deepEqual(p.s9.checks.map((c) => [c.cmd, c.expect, c.skip]), [
+      [NFR8, { kind: 'empty' }, null],
+      [DEPCRUISE, { kind: 'violations', errors: 0, warnings: 20 }, null],
+      ['git diff --no-index server/a.ts client/a.ts', { kind: 'empty' }, null],
+    ]);
+    assert.deepEqual(p.s9.checks[0].ids, ['NFR-1']);
+  });
+  test('suites, manual and stack lines, checks.mjs and bare file names are not checks', () => {
+    const p = withS9('- `pnpm -C server typecheck` · `pnpm -C server exec vitest run --exclude \'**/*.it.test.ts\'`\n- Baseline: OLD failures (`checks.mjs baseline`), see `server/INSIGHTS.md`\n- manual (stack): `curl -s http://localhost:3001/x`\n- `node .claude/skills/run-plan/scripts/checks.mjs full --plan p`');
+    assert.deepEqual(p.s9.checks, []);
+  });
+  test('a command that may not run is listed with the reason, not dropped', () => {
+    const p = withS9('- `pnpm -C server db:generate` prints nothing\n- `docker compose ps` lists the db');
+    assert.deepEqual(p.s9.checks.map((c) => c.cmd), ['pnpm -C server db:generate', 'docker compose ps']);
+    assert.ok(p.s9.checks.every((c) => /not on the read-only list/.test(c.skip)));
+  });
+  test('a check-type §10 item takes the H number of the §9 line that cites its IDs (H21 / NFR-8)', () => {
+    const p = withS9(`- NFR-1: \`${NFR8}\` prints nothing`, '- test-writer: **H4** NFR-1 · check · §9 command');
+    assert.deepEqual(p.s9.checks.map((c) => c.hs), [['H4']]);
+  });
+  test('a check-type item with a command of its own is a check; one that no §9 line backs is listed without a command', () => {
+    const own = withS9('', '- test-writer: **H4** NFR-1 · check · `git diff --name-only main -- docs` prints nothing');
+    assert.deepEqual(own.s9.checks.map((c) => [c.cmd, c.hs]), [['git diff --name-only main -- docs', ['H4']]]);
+    const lost = withS9('', '- test-writer: **H4** NFR-1 · check · §9 command');
+    assert.deepEqual(lost.s9.checks.map((c) => [c.cmd, c.hs, c.skip]), [[null, ['H4'], 'no §9 command cites NFR-1']]);
+  });
+  test('an item of another level is not a check item', () => {
+    const p = withS9('', '- test-writer: **H4** NFR-1 · unit · check the empty state');
+    assert.deepEqual(p.s9.checks, []);
+  });
+});
+
+describe('owned paths', () => {
+  test('file, folder with and without slash, glob', () => {
+    assert.ok(ownsMatch('server/src/a.ts', 'server/src/a.ts'));
+    assert.ok(ownsMatch('server/src/m/x.ts', 'server/src/m/'));
+    assert.ok(ownsMatch('server/src/m/x.ts', 'server/src/m'));
+    assert.ok(!ownsMatch('server/src/mx/y.ts', 'server/src/m'));
+    assert.ok(ownsMatch('client/src/app/samples/page.tsx', 'client/src/app/samples/**'));
+    assert.ok(ownsMatch('client/src/app/samples/x/Y.tsx', 'client/src/app/samples/**/*.tsx'));
+    assert.ok(!ownsMatch('client/src/app/other/page.tsx', 'client/src/app/samples/**'));
+    assert.ok(ownsMatch('server\\src\\a.ts', './server/src/a.ts'));
+  });
+  test('db:generate owns new migrations; untraced lists the rest', () => {
+    const { tasks } = plan();
+    const changed = ['server/src/modules/samples/routes.ts', 'server/src/db/migrations/0009_x.sql', 'server/src/other.ts', 'server/test/samples.test.ts', 'docs/plans/006-sample-feature.md'];
+    assert.deepEqual(ownedBy(changed, [tasks[1]]), ['server/src/db/migrations/0009_x.sql']);
+    assert.deepEqual(untraced(changed, tasks, { exclude: ['docs/plans/006-sample-feature.md'] }), ['server/src/other.ts', 'server/test/samples.test.ts']);
+    assert.deepEqual(untraced(changed, tasks, { exclude: ['docs/plans/006-sample-feature.md'], allowTests: true }), ['server/src/other.ts']);
+  });
+  test('--allow-tests also lets a package INSIGHTS.md append through, and only that (retro 009)', () => {
+    const { tasks } = plan();
+    const changed = ['server/INSIGHTS.md', 'client/INSIGHTS.md', 'reviewer-core/INSIGHTS.md', 'mcp-server/INSIGHTS.md', 'server/src/INSIGHTS.md', 'docs/INSIGHTS.md', 'INSIGHTS.md', 'server/src/other.ts'];
+    assert.deepEqual(untraced(changed, tasks, { allowTests: true }), ['server/src/INSIGHTS.md', 'docs/INSIGHTS.md', 'INSIGHTS.md', 'server/src/other.ts']);
+    assert.equal(untraced(changed, tasks).length, changed.length, 'without --allow-tests every one is untraced');
+  });
+  test('groups: disjoint ok; an overlap or a cross-group dependency is named', () => {
+    const { tasks } = plan();
+    assert.deepEqual(groupsDisjoint(tasks), { ok: true, conflicts: [] });
+    const overlap = tasks.map((t) => (t.id === 'T3' ? { ...t, owns: ['server/src/modules/samples/routes.ts'] } : t));
+    assert.match(groupsDisjoint(overlap).conflicts[0], /Owns overlap: T1/);
+    const dep = tasks.map((t) => (t.id === 'T3' ? { ...t, dependsOn: ['T1'] } : t));
+    assert.match(groupsDisjoint(dep).conflicts[0], /T3 \(B\) depends on T1 \(A\)/);
+  });
+  test('packages in check order; reviewer-core adds server', () => {
+    assert.deepEqual(packagesOf(['client/src/x.ts', 'reviewer-core/src/y.ts', 'docs/z.md']), ['reviewer-core', 'server', 'client']);
+  });
+});
+
+describe('preflightReport', () => {
+  const base = () => ({ plan: plan(), spec: spec(), specPath: SPEC_REL });
+  test('approved plan and spec, disjoint groups → OK and parallel', () => {
+    const r = preflightReport(base());
+    assert.equal(r.result, 'OK');
+    assert.deepEqual(r.run, { A: ['T1', 'T2'], B: ['T3'] });
+    assert.deepEqual(r.packages, ['server', 'client']);
+    assert.deepEqual(r.notCited, []);
+    assert.ok(r.blockers.length === 0);
+  });
+  test('draft plan, draft spec, open marker, wrong ID → BLOCKED with every reason', () => {
+    const p = { ...plan(), status: 'draft' };
+    const s = { ...spec(), status: 'draft', specId: 'SPEC-other', clarifications: [{ line: 7, text: 'x' }] };
+    const r = preflightReport({ plan: p, spec: s, specPath: SPEC_REL });
+    assert.equal(r.result, 'BLOCKED');
+    assert.equal(r.blockers.length, 4);
+  });
+  test('legacy plan without a spec → BLOCKED', () => {
+    const r = preflightReport({ plan: { ...plan(), specId: null }, spec: null });
+    assert.match(r.blockers[0], /names no spec/);
+  });
+  test('dirty tree → DECISION; --accept-dirty → OK', () => {
+    assert.equal(preflightReport({ ...base(), dirty: ['README.md'] }).result, 'DECISION');
+    assert.equal(preflightReport({ ...base(), dirty: ['README.md'], acceptDirty: true }).result, 'OK');
+  });
+  test('mode=single or an overlap → sequential with the reason', () => {
+    const single = preflightReport({ ...base(), modeFlag: 'single' });
+    assert.deepEqual(single.run, { single: ['T1', 'T2', 'T3'] });
+    assert.equal(single.reason, 'mode=single');
+    const p = plan();
+    p.tasks = p.tasks.map((t) => (t.id === 'T3' ? { ...t, owns: ['server/src/modules/samples/'] } : t));
+    const r = preflightReport({ plan: p, spec: spec(), specPath: SPEC_REL });
+    assert.equal(r.parallel, false);
+    assert.match(r.reason, /Owns overlap/);
+  });
+  test('the console report stays short and ends with the verdict', () => {
+    const lines = formatPreflight(preflightReport(base()), { plan: plan(), spec: spec(), planPath: PLAN_REL, specPath: SPEC_REL });
+    assert.ok(lines.length <= 15);
+    assert.match(lines.at(-1), /^result {2}OK/);
+    assert.match(lines.join('\n'), /parallel: A \[T1, T2\] ∥ B \[T3\]/);
+    assert.match(lines.join('\n'), /\nstack {3}2 manual checks need the running stack \(\.\/scripts\/dev\.sh; Docker for e2e\): manual: open \/samples/);
+    assert.match(lines.join('\n'), /\ntests {3}2 test-writers in parallel: server 3 H ∥ client 1 H \(1 in both\)/);
+  });
+  test('the report stays within 15 lines with many warnings', () => {
+    const r = { ...preflightReport(base()), warnings: ['a', 'b', 'c', 'd', 'e'] };
+    const lines = formatPreflight(r, { plan: plan(), spec: spec(), planPath: PLAN_REL, specPath: SPEC_REL });
+    assert.ok(lines.length <= 15, `${lines.length} lines`);
+    assert.match(lines.join('\n'), /warn {4}… \+2 more/);
+  });
+  test('state carries the stack checks and the §10 sides', () => {
+    const r = preflightReport(base());
+    assert.equal(r.stack.length, 2);
+    assert.deepEqual(Object.keys(r.testSides), ['server', 'client']);
+  });
+});

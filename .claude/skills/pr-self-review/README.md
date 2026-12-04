@@ -11,6 +11,7 @@ A local, manual-only skill (`disable-model-invocation: true`): you run `/pr-self
 | `severity.md` | scale, NEW vs OLD, closed CRITICAL catalog, general check, skill mapping, skeptic pass |
 | `report.md` | `.pr-self-review.md` layout, PR description draft, chat summary |
 | `scripts/lib.mjs` | git scope helpers shared by the two scripts (Node builtins only) |
+| `scripts/lib.test.mjs` | `node --test` checks of the routing helpers (surfaces incl. `mcp`, packages, tags, skills) |
 | `scripts/scope.mjs` | step 1: prints scope, checks to run, hard flags |
 | `scripts/depcruise-changed.mjs` | runs the `onion-architecture` gate, keeps violations in changed files, classifies NEW/OLD |
 

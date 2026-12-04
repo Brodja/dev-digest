@@ -21,7 +21,10 @@ export interface NavGroup {
 export const NAV: NavGroup[] = [
   {
     section: "WORKSPACE",
-    items: [{ key: "pulls", label: "Pull Requests", icon: "GitPullRequest", href: "/repos/:repoId/pulls", gKey: "p" }],
+    items: [
+      { key: "pulls", label: "Pull Requests", icon: "GitPullRequest", href: "/repos/:repoId/pulls", gKey: "p" },
+      { key: "context", label: "Project Context", icon: "FileText", href: "/repos/:repoId/context" },
+    ],
   },
   {
     section: "SKILLS LAB",

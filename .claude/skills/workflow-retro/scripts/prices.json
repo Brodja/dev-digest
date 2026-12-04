@@ -1,0 +1,10 @@
+{
+  "_source": "claude-api skill model table (cached 2026-11-03) and its prompt-caching economics: cache write 1.25x (5m) / 2x (1h) of input; cache read per model. USD per 1M tokens, Anthropic first-party API rates. An estimate: a subscription plan is not billed per token.",
+  "_asOf": "2026-12-03",
+  "claude-fable-5-2": { "input": 8, "output": 40, "cacheWrite5m": 10, "cacheWrite1h": 16, "cacheRead": 0.2 },
+  "claude-opus-5-5": { "input": 4, "output": 20, "cacheWrite5m": 5, "cacheWrite1h": 8, "cacheRead": 0.2 },
+  "claude-opus-5": { "input": 5, "output": 25, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "cacheRead": 0.5 },
+  "claude-sonnet-5-5": { "input": 2, "output": 10, "cacheWrite5m": 2.5, "cacheWrite1h": 4, "cacheRead": 0.1 },
+  "claude-sonnet-5": { "input": 2, "output": 10, "cacheWrite5m": 2.5, "cacheWrite1h": 4, "cacheRead": 0.2 },
+  "claude-haiku-5-5": { "input": 0.1, "output": 0.5, "cacheWrite5m": 0.125, "cacheWrite1h": 0.2, "cacheRead": 0.01 }
+}

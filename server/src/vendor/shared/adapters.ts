@@ -348,3 +348,26 @@ export interface SecretsProvider {
    */
   set?(key: SecretKey, value: string): Promise<void>;
 }
+
+// ---------- Clone files (read-only view of a repo clone) ----------
+export type CloneFailReason = 'missing' | 'unreadable' | 'too_large';
+export interface CloneFail {
+  ok: false;
+  reason: CloneFailReason;
+}
+/**
+ * Read-only access to the files of a clone. Reads stay inside `root`; symlinks
+ * that leave it, special files, oversized or non-UTF-8 files are reported as a
+ * `CloneFail`, never thrown.
+ */
+export interface CloneFiles {
+  /** Repo-relative `/`-separated file paths; null when `root` is not a directory. */
+  list(root: string, opts: { skipDirs: readonly string[] }): Promise<string[] | null>;
+  /** Size check without reading the content. */
+  stat(root: string, rel: string, maxBytes: number): Promise<{ ok: true; sizeBytes: number } | CloneFail>;
+  readText(
+    root: string,
+    rel: string,
+    maxBytes: number,
+  ): Promise<{ ok: true; text: string; sizeBytes: number } | CloneFail>;
+}

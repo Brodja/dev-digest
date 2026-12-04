@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IntentConfidence } from './brief.js';
+import { ContextDocType } from './context.js';
 
 /**
  * Run trace. The ENTIRE trace of one run is persisted as a SINGLE
@@ -56,9 +57,30 @@ export const PromptAssembly = z.object({
   intent: z.string().nullish(),
   /** Tokens of the intent block (server tokenizer). */
   intent_tokens: z.number().int().nullish(),
+  /** C-11 — tokens of the whole `## Project context` block (server tokenizer);
+      null when no document was sent. Nullish: old traces have no such key. */
+  specs_tokens: z.number().int().nullish(),
   user: z.string(),
 });
 export type PromptAssembly = z.infer<typeof PromptAssembly>;
+
+/** C-9 — one project-context document sent with a run (RunTrace.specs_read item), in prompt order. */
+export const TraceSpecRead = z.object({
+  path: z.string(),
+  type: ContextDocType,
+  /** Tokens of this document's rendered block. */
+  tokens: z.number().int(),
+  /** `agent`, or `skill:<skill name>` for an inherited document. */
+  via: z.string(),
+});
+export type TraceSpecRead = z.infer<typeof TraceSpecRead>;
+
+/** C-10 — one project-context document left out of a run (RunTrace.specs_skipped item), in list order. */
+export const TraceSpecSkipped = z.object({
+  path: z.string(),
+  reason: z.enum(['missing', 'unreadable', 'too_large', 'over_budget']),
+});
+export type TraceSpecSkipped = z.infer<typeof TraceSpecSkipped>;
 
 /** One skill sent with a run, in prompt order (RunTrace.config.skills). */
 export const TraceSkill = z.object({
@@ -119,7 +141,9 @@ export const RunTrace = z.object({
   tool_calls: z.array(ToolCall),
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
-  specs_read: z.array(z.string()),
+  specs_read: z.array(TraceSpecRead),
+  /** C-10 — skipped documents, in list order; absent in traces stored before this feature. */
+  specs_skipped: z.array(TraceSpecSkipped).nullish(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

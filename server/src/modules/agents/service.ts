@@ -1,6 +1,7 @@
 import type { Container } from '../../platform/container.js';
 import type {
   Agent,
+  AgentContextList,
   AgentListItem,
   AgentSkillLink,
   AgentVersion,
@@ -11,6 +12,7 @@ import type {
 } from '@devdigest/shared';
 import { ValidationError } from '../../platform/errors.js';
 import { AgentsRepository, type SkillLinkInput } from './repository.js';
+import { inheritedDocs } from '../_shared/context-lists.js';
 import { toAgentDto, toAgentListItemDto, toAgentVersionDto } from './helpers.js';
 
 /**
@@ -207,6 +209,40 @@ export class AgentsService {
   }
 
   /** 422 unless every id is unique and belongs to a skill of this workspace. */
+  private async contextList(workspaceId: string, agentId: string): Promise<AgentContextList> {
+    const paths = await this.repo.contextPaths(agentId);
+    const links = await this.repo.enabledSkillLinks(agentId);
+    const docs = await this.container.skillsRepo.activeContextDocs(
+      workspaceId,
+      links.map((l) => l.skillId),
+    );
+    return {
+      agent_id: agentId,
+      paths,
+      inherited: inheritedDocs(paths, links, docs),
+      budget_tokens: this.container.config.contextBudgetTokens,
+    };
+  }
+
+  /** GET /agents/:id/context — the agent's own document list. undefined → 404. */
+  async getContext(workspaceId: string, agentId: string): Promise<AgentContextList | undefined> {
+    const agent = await this.repo.getById(workspaceId, agentId);
+    if (!agent) return undefined;
+    return this.contextList(workspaceId, agentId);
+  }
+
+  /** PUT /agents/:id/context — replace the whole ordered list; no version bump. undefined → 404. */
+  async replaceContext(
+    workspaceId: string,
+    agentId: string,
+    paths: string[],
+  ): Promise<AgentContextList | undefined> {
+    const agent = await this.repo.getById(workspaceId, agentId);
+    if (!agent) return undefined;
+    await this.repo.replaceContextPaths(agentId, paths);
+    return this.contextList(workspaceId, agentId);
+  }
+
   private async assertSkillsUsable(workspaceId: string, skillIds: string[]): Promise<void> {
     const duplicates = [...new Set(skillIds.filter((id, i) => skillIds.indexOf(id) !== i))];
     if (duplicates.length > 0) {

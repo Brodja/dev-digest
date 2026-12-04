@@ -11,6 +11,7 @@ import type {
   FeatureModelId,
   LLMProvider,
   Tokenizer,
+  CloneFiles,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -35,11 +36,14 @@ import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { SkillsService } from '../modules/skills/service.js';
+import { SkillsRepository } from '../modules/skills/repository.js';
 import { IntentService } from '../modules/intent/service.js';
+import { ContextService } from '../modules/context/service.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
 import { FflateArchiveReader } from '../adapters/archive/fflate.js';
+import { FsCloneFiles } from '../adapters/clone-files/index.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -67,6 +71,8 @@ export interface ContainerOverrides {
   tokenizer?: Tokenizer;
   /** In-memory zip reader for skill import. */
   archive?: ArchiveReader;
+  /** Read-only clone file access (Project Context). */
+  cloneFiles?: CloneFiles;
 }
 
 export class Container {
@@ -89,12 +95,15 @@ export class Container {
   // `container.agentsRepo` instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _reviewRepo?: ReviewRepository;
+  private _skillsRepo?: SkillsRepository;
   private _skills?: SkillsService;
   private _intent?: IntentService;
+  private _context?: ContextService;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _archive?: ArchiveReader;
+  private _cloneFiles?: CloneFiles;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -124,6 +133,11 @@ export class Container {
     return (this._agentsRepo ??= new AgentsRepository(this.db));
   }
 
+  /** Shared skills repository: agents/context modules read skill documents through it. */
+  get skillsRepo(): SkillsRepository {
+    return (this._skillsRepo ??= new SkillsRepository(this.db));
+  }
+
   get reviewRepo(): ReviewRepository {
     return (this._reviewRepo ??= new ReviewRepository(this.db));
   }
@@ -143,6 +157,15 @@ export class Container {
    */
   get intent(): IntentService {
     return (this._intent ??= new IntentService(this));
+  }
+
+  /**
+   * Project Context service (specs/2026-12-03-project-context.md). Shared so a review
+   * run reads an agent's attached documents (`context.forRun`) without importing the
+   * context module.
+   */
+  get context(): ContextService {
+    return (this._context ??= new ContextService(this));
   }
 
   /**
@@ -194,6 +217,13 @@ export class Container {
     if (this.overrides.archive) return this.overrides.archive;
     this._archive ??= new FflateArchiveReader();
     return this._archive;
+  }
+
+  /** Read-only, jailed view of repo clones (Project Context). */
+  get cloneFiles(): CloneFiles {
+    if (this.overrides.cloneFiles) return this.overrides.cloneFiles;
+    this._cloneFiles ??= new FsCloneFiles();
+    return this._cloneFiles;
   }
 
   /**

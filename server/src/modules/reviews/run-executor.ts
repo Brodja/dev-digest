@@ -14,10 +14,14 @@ import { isTrustedSkillSource } from '../../platform/skill-trust.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
+import { inheritedDocs } from '../_shared/context-lists.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import { buildPromptLog, isPromptLogVerbose } from './prompt-log.js';
+
+/** The documents one run takes from the clone (`container.context.forRun`). */
+type ProjectContextRun = Awaited<ReturnType<Container['context']['forRun']>>;
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -206,6 +210,13 @@ export class ReviewRunExecutor {
       // run like any other step. No skills → no section, prompt unchanged.
       const skills = await this.loadSkills(agent.id, workspaceId, runLog);
 
+      // Project Context (specs/2026-12-03-project-context.md): the agent's attached
+      // documents, read from the clone ONCE here, before the engine — a list saved
+      // during the run applies from the next run (AC-37). Inside the try, so a failed
+      // list read fails the run like a failed skill load (AC-46). No list → no
+      // section and no rule, the prompt is unchanged.
+      const projectContext = await this.loadProjectContext(agent.id, workspaceId, repo.clonePath, runLog);
+
       // PR intent (server/specs plan 002): fetched once per batch by executeRuns;
       // here only mapped to the prompt block and counted. None → prompt unchanged.
       const intentBlock: IntentBlock | undefined = intentRecord
@@ -246,6 +257,9 @@ export class ReviewRunExecutor {
         ...(skills.blocks.length > 0 ? { skills: skills.blocks } : {}),
         // PR intent — omitted when none, so the prompt stays byte-identical.
         ...(intentBlock ? { intent: intentBlock } : {}),
+        // Project-context documents — each its own untrusted block; omitted when
+        // none was sent, so the messages stay byte-identical.
+        ...(projectContext.docs.length > 0 ? { specs: projectContext.docs } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -258,6 +272,9 @@ export class ReviewRunExecutor {
       // One metadata-only `review.prompt` record per agent run, through the pino
       // logger (not the user-visible Live Log). Sizes and exact tokens, never text.
       const tokenizer = this.container.tokenizer;
+      // Tokens of the whole `## Project context` block as sent; null when none was.
+      const specsTokens = outcome.assembly.specs ? tokenizer.count(outcome.assembly.specs) : null;
+      const hasContextList = projectContext.read.length + projectContext.skipped.length > 0;
       logger?.info(
         buildPromptLog({
           runId,
@@ -266,6 +283,15 @@ export class ReviewRunExecutor {
           assembly: outcome.assembly,
           diff,
           skills: skills.trace,
+          ...(hasContextList
+            ? {
+                projectContext: {
+                  sent: projectContext.read.length,
+                  skipped: projectContext.skipped.length,
+                  tokens: specsTokens ?? 0,
+                },
+              }
+            : {}),
           mode: outcome.mode,
           countTokens: (text) => tokenizer.count(text),
           verbose: isPromptLogVerbose(this.container.config.nodeEnv, this.container.config.promptLogVerbose),
@@ -351,7 +377,12 @@ export class ReviewRunExecutor {
           findings: findingRows.length,
           grounding,
         },
-        prompt_assembly: { ...outcome.assembly, skills_tokens: skills.tokens, intent_tokens: intentTokens },
+        prompt_assembly: {
+          ...outcome.assembly,
+          skills_tokens: skills.tokens,
+          intent_tokens: intentTokens,
+          specs_tokens: specsTokens,
+        },
         tool_calls: outcome.chunks.map((c) => ({
           tool: 'review_file',
           args: c.label,
@@ -360,7 +391,8 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: projectContext.read,
+        specs_skipped: projectContext.skipped,
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -469,6 +501,32 @@ export class ReviewRunExecutor {
     const tokens = tokenizer.count(rendered.join('\n\n'));
     runLog.info(`Loaded ${rows.length} skill(s) (${tokens} tokens)`);
     return { blocks, trace, tokens };
+  }
+
+  /**
+   * Read the agent's attached documents (its list, in order) from the PR repo's clone,
+   * apply the token budget, and log ONE line when the list is not empty. An empty list
+   * costs no clone read and no log line. The line holds counts only — no path and
+   * no document text. A failing list read throws: the caller's catch fails the run (AC-46).
+   */
+  private async loadProjectContext(
+    agentId: string,
+    workspaceId: string,
+    clonePath: string | null,
+    runLog: RunLogger,
+  ): Promise<ProjectContextRun> {
+    const paths = await this.agents.contextPaths(agentId);
+    const links = await this.agents.enabledSkillLinks(agentId);
+    const skillDocs = await this.container.skillsRepo.activeContextDocs(
+      workspaceId,
+      links.map((l) => l.skillId),
+    );
+    const inherited = inheritedDocs(paths, links, skillDocs);
+    if (paths.length === 0 && inherited.length === 0) return { docs: [], read: [], skipped: [] };
+    const run = await this.container.context.forRun(clonePath, paths, inherited);
+    const tokens = run.read.reduce((n, d) => n + d.tokens, 0);
+    runLog.info(`Project context: ${run.read.length} document(s), ${tokens} tokens, ${run.skipped.length} skipped`);
+    return run;
   }
 
   /**

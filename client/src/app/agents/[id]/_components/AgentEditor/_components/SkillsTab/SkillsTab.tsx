@@ -16,7 +16,7 @@ import { useSkills } from "@/lib/hooks/skills";
 import { filterSkills } from "@/lib/skill-search";
 import { useToast } from "@/lib/toast";
 import { moveItem, splitRows, toggleLink, toLinkInputs } from "./helpers";
-import { useDragReorder } from "./hooks";
+import { useDragReorder } from "../../hooks";
 import { s } from "./styles";
 
 export function SkillsTab({ agentId }: { agentId: string }) {

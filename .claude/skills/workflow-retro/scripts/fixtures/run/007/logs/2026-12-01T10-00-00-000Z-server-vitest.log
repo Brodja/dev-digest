@@ -1,0 +1,2 @@
+$ pnpm -C server test
+SECRET-PROMPT-MARKER

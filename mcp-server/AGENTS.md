@@ -3,7 +3,7 @@
 Local stdio MCP server `devdigest`: a thin adapter over the DevDigest API (:3001) so Claude Code can list agents,
 run a review on a PR and read findings or conventions without the browser. Not part of `scripts/dev.sh`.
 
-Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) · [docs/](docs/README.md) · [../TESTING.md](../TESTING.md)
+Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) · [docs/](docs/README.md) · [specs/](specs/README.md) · [../TESTING.md](../TESTING.md)
 
 ## Layout (`src/`)
 

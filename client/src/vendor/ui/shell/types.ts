@@ -34,6 +34,8 @@ export interface ShellContext {
   onRemoveRepo?: (id: string) => void;
   onRefresh?: () => void;
   prCount?: number;
+  /** Localised label for a nav item key; falls back to the item's own `label`. */
+  navLabel?: (key: string) => string;
 }
 
 export interface Crumb {

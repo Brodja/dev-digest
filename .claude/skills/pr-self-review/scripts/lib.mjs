@@ -34,6 +34,7 @@ export function surfaceOf(p) {
   if (/\.mdx?$/i.test(p)) return 'rest';
   if (p.startsWith('client/')) return 'client';
   if (p.startsWith('server/') || p.startsWith('reviewer-core/')) return 'backend';
+  if (p.startsWith('mcp-server/')) return 'mcp';
   if (p.startsWith('e2e/')) return 'e2e';
   return 'rest';
 }
@@ -41,7 +42,7 @@ export function surfaceOf(p) {
 /** Package whose typecheck/tests a changed code file triggers. */
 export function packageOf(p) {
   const top = p.split('/')[0];
-  return ['client', 'server', 'reviewer-core', 'e2e'].includes(top) && !/\.mdx?$/i.test(p) ? top : null;
+  return ['client', 'server', 'reviewer-core', 'mcp-server', 'e2e'].includes(top) && !/\.mdx?$/i.test(p) ? top : null;
 }
 
 const MIGRATIONS_DIR = /^server\/src\/db\/migrations\//;
@@ -98,6 +99,7 @@ export function skillsOf(p, surface, tags) {
     if (tags.includes('app-router')) s.push('next-best-practices');
   }
   if (surface === 'backend') s.push('onion-architecture', 'fastify-best-practices', 'drizzle-orm-patterns');
+  if (surface === 'mcp') s.push('zod'); // tool input schemas; layering rules are in mcp-server/AGENTS.md
   if (/\.tsx?$/.test(p)) s.push('security');
   if (tags.includes('contract') || tags.includes('route')) s.push('zod');
   if (tags.includes('db-schema')) s.push('postgresql-table-design');
