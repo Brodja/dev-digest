@@ -585,9 +585,12 @@ d('PR brief API (Testcontainers pg)', () => {
     expect((await get(app, kept.id)).json()).toEqual(before);
   });
 
-  // U-6: the error text of the real adapters is how "still invalid after the re-ask" is told from a failed call
+  // U-6: the error text of the real adapters is how "still invalid after the re-ask" is told from a failed call.
+  // The adapters put the raw answer into the error's `details`; neither may reach the 502 body (app.ts sends
+  // `details` of any AppError), so the raw answer carries a marker the body is checked for.
+  const RAW_MARKER = 'RAW-MODEL-ANSWER-7f3c';
   it.each(['openai', 'anthropic', 'openrouter'] as Provider[])(
-    'H14 U-6: the %s adapter\'s own "failed schema validation" error is 502 brief_bad_output after exactly 2 requests',
+    'H14 U-6: the %s adapter\'s own "failed schema validation" error is 502 brief_bad_output after exactly 2 requests, without the raw answer',
     async (kind) => {
       let requests = 0;
       const openaiLike = {
@@ -595,7 +598,7 @@ d('PR brief API (Testcontainers pg)', () => {
           completions: {
             create: async () => {
               requests++;
-              return { choices: [{ message: { content: 'this is not json' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } };
+              return { choices: [{ message: { content: `${RAW_MARKER} this is not json` } }], usage: { prompt_tokens: 10, completion_tokens: 5 } };
             },
           },
         },
@@ -604,7 +607,7 @@ d('PR brief API (Testcontainers pg)', () => {
         messages: {
           create: async () => {
             requests++;
-            return { content: [{ type: 'tool_use', input: { summary: 5 } }], usage: { input_tokens: 10, output_tokens: 5 } };
+            return { content: [{ type: 'tool_use', input: { summary: 5, note: RAW_MARKER } }], usage: { input_tokens: 10, output_tokens: 5 } };
           },
         },
       };
@@ -616,8 +619,11 @@ d('PR brief API (Testcontainers pg)', () => {
       const pr = await newPr();
       await setRiskBrief(app, { provider: kind, model: 'test-model' });
 
-      expectError(await post(app, pr.id), 502, 'brief_bad_output');
+      const res = await post(app, pr.id);
+      expectError(res, 502, 'brief_bad_output');
       expect(requests).toBe(2); // the first answer and one re-ask
+      expect(res.json().error).not.toHaveProperty('details');
+      expect(res.payload).not.toContain(RAW_MARKER);
       expectError(await get(app, pr.id), 404, 'brief_not_generated');
     },
   );
@@ -696,6 +702,14 @@ d('PR brief API (Testcontainers pg)', () => {
     expect(stubs.openai.calls).toHaveLength(1);
     expect(intel.getBlastRadius).toHaveBeenCalledTimes(1);
     expect((await get(app, pr.id)).json().blast).toBeNull();
+
+    // The failure is logged once, with its reason only (the error class here), never its message.
+    const logged: { msg: string; obj: Record<string, unknown> }[] = [];
+    await app.container.brief.generate(workspaceId, pr.id, { info: (obj, msg) => logged.push({ msg, obj }) });
+    expect(logged.filter((r) => r.msg === 'brief.blast_failed')).toEqual([
+      { msg: 'brief.blast_failed', obj: { prId: pr.id, reason: 'Error' } },
+    ]);
+    expect(JSON.stringify(logged)).not.toContain('index unavailable');
   });
 
   it('H24 AC-31: a failing store is 500 internal_error once; GET keeps returning the previous brief', async () => {

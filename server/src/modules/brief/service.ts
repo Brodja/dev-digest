@@ -110,6 +110,19 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * Why a call failed, for a log line, without its message (a message may quote data such as a
+ * query or file text): the AppError code, else a system or driver code, else the error class.
+ */
+function failureReason(err: unknown): string {
+  if (err instanceof AppError) return err.code;
+  if (err instanceof Error) {
+    const code = (err as { code?: unknown }).code;
+    return typeof code === 'string' && code !== '' ? code : err.name;
+  }
+  return typeof err;
+}
+
 /** The brief's blast radius is the three stored fields, without the response's index details. */
 function toBlastRadius(res: BlastRadiusResponse): BlastRadius {
   return { changed_symbols: res.changed_symbols, downstream: res.downstream, summary: res.summary };
@@ -187,8 +200,9 @@ export class BriefService {
     let blastRes: BlastRadiusResponse | null = null;
     try {
       blastRes = await this.deps.blast.get(workspaceId, prId, log);
-    } catch {
-      // The brief goes on without it and lists `blast` / `failed`.
+    } catch (err) {
+      // The brief goes on without it and lists `blast` / `failed`; the log keeps only the reason.
+      log?.info({ prId, reason: failureReason(err) }, 'brief.blast_failed');
     }
     const blast = blastRes ? toBlastRadius(blastRes) : null;
     const intent = intentRow
