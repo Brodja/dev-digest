@@ -111,23 +111,23 @@ No contract change. `forRun(clonePath, paths, inherited = [], budgetTokens = con
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-10 | T1, T2 | H1 (int) | - |
-| AC-13 | T1 | H2 (int) | - |
-| AC-14 | T1 | H3 (int) | - |
-| AC-15 | T1 | H4 (int) | - |
-| AC-16 | T2 | H5 (unit) | - |
-| AC-17 | T2 | H6 (unit) | - |
-| AC-18 | T1, T2 | H7 (unit, int) | - |
-| AC-19 | T1, T2 | H8 (unit) | - |
-| AC-29 | T1 | H9 (int) | - |
-| AC-46 | T3, T4 | H12 (unit) | - |
-| AC-47 | T3 | H13 (unit); manual (stack) | - |
-| AC-48 | T3 | H14 (unit) | - |
-| AC-49 | T4 | H15 (unit) | - |
-| AC-50 | T4 | H16 (unit) | - |
-| NFR-2 | T2 | H10 (unit, int) | - |
-| NFR-3 | T2 | H11 (int) | - |
-| NFR-7 | T3, T4 | H17 (unit) | - |
-| U-2 | T1, T2 | H8 (via AC-19) | - |
-| U-3 | T1, T2 | H8 (via AC-19) | - |
-| U-7 | T4 | H15 (via AC-49) | - |
+| AC-10 | T1, T2 | H1 (int) | bcc9e62 |
+| AC-13 | T1 | H2 (int) | bcc9e62 |
+| AC-14 | T1 | H3 (int) | bcc9e62 |
+| AC-15 | T1 | H4 (int) | bcc9e62 |
+| AC-16 | T2 | H5 (unit) | bcc9e62 |
+| AC-17 | T2 | H6 (unit) | bcc9e62 |
+| AC-18 | T1, T2 | H7 (unit, int) | bcc9e62 |
+| AC-19 | T1, T2 | H8 (unit) | bcc9e62 |
+| AC-29 | T1 | H9 (int) | bcc9e62 |
+| AC-46 | T3, T4 | H12 (unit) | bcc9e62 |
+| AC-47 | T3 | H13 (unit); manual (stack) | bcc9e62 |
+| AC-48 | T3 | H14 (unit) | bcc9e62 |
+| AC-49 | T4 | H15 (unit) | bcc9e62 |
+| AC-50 | T4 | H16 (unit) | bcc9e62 |
+| NFR-2 | T2 | H10 (unit, int) | bcc9e62 |
+| NFR-3 | T2 | H11 (int) | bcc9e62 |
+| NFR-7 | T3, T4 | H17 (unit) | bcc9e62 |
+| U-2 | T1, T2 | H8 (via AC-19) | bcc9e62 |
+| U-3 | T1, T2 | H8 (via AC-19) | bcc9e62 |
+| U-7 | T4 | H15 (via AC-49) | bcc9e62 |
