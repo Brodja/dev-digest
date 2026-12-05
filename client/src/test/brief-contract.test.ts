@@ -1,54 +1,12 @@
 import { describe, it, expect } from "vitest";
-// Value imports by relative path on purpose: the `@devdigest/shared` barrel breaks the Next build when
-// imported as a value (client/INSIGHTS.md), and this test needs both copies side by side.
-import { PrBriefRecord as ClientRecord } from "../vendor/shared/contracts/brief";
-import { PrBriefRecord as ServerRecord } from "../../../server/src/vendor/shared/contracts/brief";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { PrBriefRecord } from "@/vendor/shared/contracts/brief";
 
 // Plan 011 H16 / NFR-5: the client's copy of the brief shapes (C-1...C-7) equals the server's canonical copy.
-// Expected values come from the spec's C-1...C-7 tables, not from either copy.
-
-// ---- a loose, library-independent walk of a zod 3 schema (the two copies resolve two zod instances) ----
-interface ZodLike {
-  _def: {
-    typeName: string;
-    shape?: () => Record<string, ZodLike>;
-    type?: ZodLike;
-    innerType?: ZodLike;
-    values?: string[];
-    checks?: { kind: string; value?: number }[];
-    minLength?: { value: number } | null;
-    maxLength?: { value: number } | null;
-  };
-}
-
-type Shape = Record<string, unknown>;
-
-function walk(schema: ZodLike): Shape {
-  const d = schema._def;
-  switch (d.typeName) {
-    case "ZodObject": {
-      const shape = d.shape!();
-      const props: Record<string, Shape> = {};
-      for (const key of Object.keys(shape).sort()) props[key] = walk(shape[key]!);
-      return { type: "object", props };
-    }
-    case "ZodArray":
-      return { type: "array", item: walk(d.type!), min: d.minLength?.value ?? null, max: d.maxLength?.value ?? null };
-    case "ZodNullable":
-      return { type: "nullable", inner: walk(d.innerType!) };
-    case "ZodOptional":
-      return { type: "optional", inner: walk(d.innerType!) };
-    case "ZodEnum":
-      return { type: "enum", values: [...d.values!] };
-    case "ZodString":
-    case "ZodNumber":
-      return { type: d.typeName, checks: (d.checks ?? []).map((c) => `${c.kind}${c.value ?? ""}`).sort() };
-    default:
-      return { type: d.typeName };
-  }
-}
-
-const pick = (shape: Shape, key: string): Shape => (shape.props as Record<string, Shape>)[key]!;
+// The server copy is compared as text, never imported: the client CI job installs no server dependencies
+// (importing it fails on `zod`). Only the client schema is validated; expected values come from the spec's
+// C-1...C-7 tables, not from either copy.
 
 // ---- the fixture: one brief with every optional-looking field filled ----
 const FIXTURE = {
@@ -117,80 +75,74 @@ const REQUIRED_FIELDS: { field: string; bad: unknown }[] = [
   { field: "cost_usd", bad: "free" },
 ];
 
-interface Copy {
-  safeParse: (value: unknown) => { success: boolean };
-  shape: Record<string, unknown>;
-}
-const COPIES: [string, Copy][] = [
-  ["client copy", ClientRecord],
-  ["server copy", ServerRecord],
-];
+describe("PR Brief contract, client copy (NFR-5)", () => {
+  it("parses the fixture and rejects a body without each C-1 field", () => {
+    expect(PrBriefRecord.safeParse(FIXTURE).success).toBe(true);
+    // null is a legal value of intent, blast and cost_usd: a body with those three null still parses
+    expect(PrBriefRecord.safeParse({ ...FIXTURE, intent: null, blast: null, cost_usd: null }).success).toBe(true);
 
-describe("PR Brief contract copies (NFR-5)", () => {
-  describe.each(COPIES)("%s", (_name, schema) => {
-    it("parses the fixture and rejects a body without each C-1 field", () => {
-      expect(schema.safeParse(FIXTURE).success).toBe(true);
-      // null is a legal value of intent, blast and cost_usd: a body with those three null still parses
-      expect(schema.safeParse({ ...FIXTURE, intent: null, blast: null, cost_usd: null }).success).toBe(true);
-
-      for (const { field } of REQUIRED_FIELDS) {
-        const body: Record<string, unknown> = { ...FIXTURE };
-        delete body[field];
-        expect(schema.safeParse(body).success, `a body without ${field} must fail`).toBe(false);
-      }
-      expect(Object.keys(schema.shape).sort()).toEqual(REQUIRED_FIELDS.map((f) => f.field).sort());
-    });
-
-    it("rejects a wrong type or an out-of-range value in each C-1 field", () => {
-      for (const { field, bad } of REQUIRED_FIELDS) {
-        expect(schema.safeParse({ ...FIXTURE, [field]: bad }).success, `${field} = ${JSON.stringify(bad)}`).toBe(false);
-      }
-    });
-
-    it("keeps the limits of C-1...C-7", () => {
-      const parses = (patch: Record<string, unknown>) => schema.safeParse({ ...FIXTURE, ...patch }).success;
-      // C-1 summary: 1-600 characters
-      expect(parses({ summary: "x".repeat(600) })).toBe(true);
-      expect(parses({ summary: "x".repeat(601) })).toBe(false);
-      // C-2 file_refs: at least one; severity: high | medium | low
-      const risk = FIXTURE.risks.risks[0]!;
-      expect(parses({ risks: { risks: [{ ...risk, file_refs: [] }] } })).toBe(false);
-      expect(parses({ risks: { risks: [{ ...risk, severity: "critical" }] } })).toBe(false);
-      expect(parses({ risks: { risks: [{ ...risk, severity: "low" }] } })).toBe(true);
-      // C-3 line: integer >= 0 (0 = the whole file)
-      const focus = FIXTURE.review_focus[0]!;
-      expect(parses({ review_focus: [{ ...focus, line: 0 }] })).toBe(true);
-      expect(parses({ review_focus: [{ ...focus, line: -1 }] })).toBe(false);
-      expect(parses({ review_focus: [{ ...focus, line: 1.5 }] })).toBe(false);
-      // C-4 input / reason are closed lists
-      expect(parses({ missing_inputs: [{ input: "history", reason: "flag_off" }] })).toBe(false);
-      expect(parses({ missing_inputs: [{ input: "specs", reason: "none_attached" }] })).toBe(true);
-      expect(parses({ missing_inputs: [{ input: "specs", reason: "boom" }] })).toBe(false);
-      // C-5 tokens is an integer; C-6 reason is one of four
-      expect(parses({ specs_used: [{ path: "specs/a.md", tokens: 1.5 }] })).toBe(false);
-      for (const reason of ["missing", "unreadable", "too_large", "over_budget"]) {
-        expect(parses({ specs_skipped: [{ path: "specs/b.md", reason }] })).toBe(true);
-      }
-      expect(parses({ specs_skipped: [{ path: "specs/b.md", reason: "huge" }] })).toBe(false);
-      // C-7 counts are integers >= 0
-      expect(parses({ dropped: { risks: -1, review_focus: 0 } })).toBe(false);
-      expect(parses({ dropped: { risks: 0 } })).toBe(false);
-    });
+    for (const { field } of REQUIRED_FIELDS) {
+      const body: Record<string, unknown> = { ...FIXTURE };
+      delete body[field];
+      expect(PrBriefRecord.safeParse(body).success, `a body without ${field} must fail`).toBe(false);
+    }
+    expect(Object.keys(PrBriefRecord.shape).sort()).toEqual(REQUIRED_FIELDS.map((f) => f.field).sort());
   });
 
-  it("the client and the server copy have the same shape (fields, types, required flags, limits)", () => {
-    const client = walk(ClientRecord as unknown as ZodLike);
-    const server = walk(ServerRecord as unknown as ZodLike);
-    expect(client).toEqual(server);
+  it("rejects a wrong type or an out-of-range value in each C-1 field", () => {
+    for (const { field, bad } of REQUIRED_FIELDS) {
+      expect(PrBriefRecord.safeParse({ ...FIXTURE, [field]: bad }).success, `${field} = ${JSON.stringify(bad)}`).toBe(false);
+    }
+  });
 
-    // and the walk is not vacuous: it sees the C-1 fields and the nested C-2...C-7 shapes
-    expect(Object.keys(client.props as object).sort()).toEqual(REQUIRED_FIELDS.map((f) => f.field).sort());
-    const risk = pick(client, "risks").props as Record<string, Shape>;
-    const riskItem = risk.risks!.item as Shape;
-    expect(Object.keys(riskItem.props as object).sort()).toEqual(["explanation", "file_refs", "kind", "severity", "title"]);
-    expect(Object.keys(pick(client, "dropped").props as object).sort()).toEqual(["review_focus", "risks"]);
-    expect(pick(client, "history")).toEqual({ type: "ZodNull" });
-    const focusItem = pick(client, "review_focus").item as Shape;
-    expect(Object.keys(focusItem.props as object).sort()).toEqual(["file", "line", "reason"]);
+  it("keeps the limits of C-1...C-7", () => {
+    const parses = (patch: Record<string, unknown>) => PrBriefRecord.safeParse({ ...FIXTURE, ...patch }).success;
+    // C-1 summary: 1-600 characters
+    expect(parses({ summary: "x".repeat(600) })).toBe(true);
+    expect(parses({ summary: "x".repeat(601) })).toBe(false);
+    // C-2 file_refs: at least one; severity: high | medium | low
+    const risk = FIXTURE.risks.risks[0]!;
+    expect(parses({ risks: { risks: [{ ...risk, file_refs: [] }] } })).toBe(false);
+    expect(parses({ risks: { risks: [{ ...risk, severity: "critical" }] } })).toBe(false);
+    expect(parses({ risks: { risks: [{ ...risk, severity: "low" }] } })).toBe(true);
+    // C-3 line: integer >= 0 (0 = the whole file)
+    const focus = FIXTURE.review_focus[0]!;
+    expect(parses({ review_focus: [{ ...focus, line: 0 }] })).toBe(true);
+    expect(parses({ review_focus: [{ ...focus, line: -1 }] })).toBe(false);
+    expect(parses({ review_focus: [{ ...focus, line: 1.5 }] })).toBe(false);
+    // C-4 input / reason are closed lists
+    expect(parses({ missing_inputs: [{ input: "history", reason: "flag_off" }] })).toBe(false);
+    expect(parses({ missing_inputs: [{ input: "specs", reason: "none_attached" }] })).toBe(true);
+    expect(parses({ missing_inputs: [{ input: "specs", reason: "boom" }] })).toBe(false);
+    // C-5 tokens is an integer; C-6 reason is one of four
+    expect(parses({ specs_used: [{ path: "specs/a.md", tokens: 1.5 }] })).toBe(false);
+    for (const reason of ["missing", "unreadable", "too_large", "over_budget"]) {
+      expect(parses({ specs_skipped: [{ path: "specs/b.md", reason }] })).toBe(true);
+    }
+    expect(parses({ specs_skipped: [{ path: "specs/b.md", reason: "huge" }] })).toBe(false);
+    // C-7 counts are integers >= 0
+    expect(parses({ dropped: { risks: -1, review_focus: 0 } })).toBe(false);
+    expect(parses({ dropped: { risks: 0 } })).toBe(false);
+  });
+
+  it("has exactly the C-2, C-3 and C-7 nested fields", () => {
+    const { risks, review_focus, dropped } = PrBriefRecord.shape;
+    expect(Object.keys(risks.shape.risks.element.shape).sort()).toEqual([
+      "explanation",
+      "file_refs",
+      "kind",
+      "severity",
+      "title",
+    ]);
+    expect(Object.keys(review_focus.element.shape).sort()).toEqual(["file", "line", "reason"]);
+    expect(Object.keys(dropped.shape).sort()).toEqual(["review_focus", "risks"]);
+  });
+
+  it("is a byte-identical copy of the server contract", () => {
+    const root = path.resolve(__dirname, "../../..");
+    const read = (p: string) => readFileSync(path.join(root, p), "utf8");
+    expect(read("client/src/vendor/shared/contracts/brief.ts")).toBe(
+      read("server/src/vendor/shared/contracts/brief.ts"),
+    );
   });
 });
