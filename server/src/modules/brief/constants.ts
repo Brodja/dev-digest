@@ -13,6 +13,12 @@ export const MAX_RISKS = 6;
 export const MAX_REVIEW_FOCUS = 8;
 export const MAX_SUMMARY_CHARS = 600;
 
+/**
+ * What the messages of the first request of a generation may total, counted with the server
+ * tokenizer (cl100k_base) over the system and user messages (AC-16, AC-17, NFR-2).
+ */
+export const INPUT_BUDGET_TOKENS = 8_000;
+
 /** One model call per generation: the whole call, re-ask included, gets 60 s (AC-28). */
 export const LLM_TIMEOUT_MS = 60_000;
 /** Re-asks when the answer fails the output schema (AC-4). */

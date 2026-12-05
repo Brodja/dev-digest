@@ -221,6 +221,12 @@ export function checkOutput(raw: RawBrief, ctx: CheckContext): CheckedBrief {
 
 // ---- missing inputs -----------------------------------------------------------
 
+/** Why the linked issue was not read (AC-18, AC-29). */
+export type IssueMissingReason = Extract<
+  MissingInput['reason'],
+  'not_referenced' | 'github_unavailable' | 'not_found'
+>;
+
 export interface MissingFacts {
   /** The stored intent's head SHA; `null` when no intent is stored for the PR. */
   intent: { headSha: string | null } | null;
@@ -231,9 +237,13 @@ export interface MissingFacts {
   /** Number of changed files DevDigest knows. */
   fileCount: number;
   body: string | null | undefined;
+  /** Why the linked issue was not read; `null` or omitted when it was read. */
+  issueReason?: IssueMissingReason | null;
+  /** `true` when no document is attached to any enabled agent or active skill; omitted: not asked. */
+  noSpecs?: boolean;
 }
 
-/** AC-18 (the inputs this plan reads): one entry per absent, outdated or degraded input. */
+/** AC-18: one entry per absent, outdated or degraded input, in the order of the AC. */
 export function missingInputs(f: MissingFacts): MissingInput[] {
   const out: MissingInput[] = [];
   if (!f.intent) {
@@ -245,5 +255,44 @@ export function missingInputs(f: MissingFacts): MissingInput[] {
   else if (f.blast.degraded) out.push({ input: 'blast', reason: f.blast.reason ?? 'no_data' });
   if (f.fileCount === 0) out.push({ input: 'diff', reason: 'not_loaded' });
   if (!(f.body ?? '').trim()) out.push({ input: 'pr_description', reason: 'empty' });
+  if (f.issueReason) out.push({ input: 'linked_issue', reason: f.issueReason });
+  if (f.noSpecs) out.push({ input: 'specs', reason: 'none_attached' });
+  return out;
+}
+
+// ---- linked issue and spec documents (plan 012) ---------------------------------
+
+/**
+ * AC-13: the first `#N` of the PR description. The rule of `GET /pulls/:id`
+ * (the GitHub adapter's `resolveLinkedIssue`): `N` follows the first `#`, with or
+ * without a closing keyword; any later `#M` is ignored.
+ */
+export function linkedIssueNumber(body: string | null | undefined): number | null {
+  const m = (body ?? '').match(/(?:closes|fixes|resolves)?\s*#(\d+)/i);
+  return m?.[1] ? Number(m[1]) : null;
+}
+
+/** AC-29: GitHub answered 404 -> `not_found`; any other failure (network, rate limit, 5xx) -> `github_unavailable`. */
+export function issueErrorReason(err: unknown): IssueMissingReason {
+  const status = (err as { status?: unknown } | null)?.status;
+  return status === 404 ? 'not_found' : 'github_unavailable';
+}
+
+/** AC-14: agents by name, ties by agent id (the order of `used_by` in Project Context). */
+export function byAgent(a: { id: string; name: string }, b: { id: string; name: string }): number {
+  return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+}
+
+/** AC-14: each path once, the first occurrence wins; the order of the lists is kept. */
+export function uniquePaths(lists: readonly (readonly string[])[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const list of lists) {
+    for (const path of list) {
+      if (seen.has(path)) continue;
+      seen.add(path);
+      out.push(path);
+    }
+  }
   return out;
 }

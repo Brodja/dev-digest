@@ -42,7 +42,9 @@
     "loading": "Loading the review focus",
     "empty": "No review focus items remain.",
     "item": "{file} — {reason}",
-    "itemWithLine": "{file}:{line} — {reason}"
+    "itemWithLine": "{file}:{line} — {reason}",
+    "lineOutside": "Line {line} is outside the changed lines",
+    "notInDiff": "File not in this PR's diff: {path}"
   },
   "inputs": {
     "missing": "Missing inputs",

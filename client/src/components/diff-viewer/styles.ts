@@ -11,6 +11,14 @@ export const s = {
     borderRadius: 7,
     overflow: "hidden",
     background: "var(--bg-elevated)",
+    scrollMarginTop: 56, // keeps a focused card clear of the sticky group header
+  } satisfies CSSProperties,
+  lineOutside: {
+    padding: "6px 12px",
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+    borderTop: "1px solid var(--border)",
+    background: "var(--accent-bg)",
   } satisfies CSSProperties,
   fileHeader: {
     display: "flex",
@@ -80,6 +88,11 @@ export function chevronFor(open: boolean): CSSProperties {
 export function lineRowFor(kind: Line["kind"]): CSSProperties {
   const background = kind === "add" ? "var(--code-add)" : kind === "del" ? "var(--code-del)" : "transparent";
   return { display: "flex", alignItems: "stretch", fontSize: 13, lineHeight: "20px", background };
+}
+
+/** Row of the focused line (deep link): accent tint and outline over the kind tint; no layout shift. */
+export function highlightRowFor(base: CSSProperties): CSSProperties {
+  return { ...base, background: "var(--accent-bg)", outline: "1px solid var(--accent)", outlineOffset: -1 };
 }
 
 /** Gutter sign colour per line kind. */

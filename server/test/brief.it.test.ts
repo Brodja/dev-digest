@@ -506,12 +506,15 @@ d('PR brief API (Testcontainers pg)', () => {
     const res = await post(app, pr.id);
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.missing_inputs).toHaveLength(3);
+    // plan 012: the run also reads the linked issue and the spec documents (none here)
+    expect(body.missing_inputs).toHaveLength(5);
     expect(body.missing_inputs).toEqual(
       expect.arrayContaining([
         { input: 'intent', reason: 'not_computed' },
         { input: 'diff', reason: 'not_loaded' },
         { input: 'pr_description', reason: 'empty' },
+        { input: 'linked_issue', reason: 'not_referenced' },
+        { input: 'specs', reason: 'none_attached' },
       ]),
     );
     const text = userText(stubs.openai);
@@ -523,11 +526,14 @@ d('PR brief API (Testcontainers pg)', () => {
     expect(body.dropped.review_focus).toBe(GOOD.review_focus.length);
   });
 
-  it('H12 AC-18: a PR with every input lists nothing', async () => {
+  it('H12 AC-18: a PR with every plan 010 input lists only the plan 012 inputs it has none of', async () => {
     const { app } = await appWith();
     const pr = await newPr();
     await storeIntent(pr.id, 'sha-1');
-    expect((await post(app, pr.id)).json().missing_inputs).toEqual([]);
+    expect((await post(app, pr.id)).json().missing_inputs).toEqual([
+      { input: 'linked_issue', reason: 'not_referenced' },
+      { input: 'specs', reason: 'none_attached' },
+    ]);
   });
 
   // ---------------------------------------------------------------- H10 (int complement)
@@ -847,12 +853,16 @@ d('PR brief API (Testcontainers pg)', () => {
     });
 
     it('H30 C-4: missing_inputs entries are { input, reason } from the table, one per input and reason', async () => {
-      expect(posted.missing_inputs).toEqual([]); // a complete PR
+      // a complete PR of plan 010: only the plan 012 inputs it has none of
+      expect(posted.missing_inputs).toEqual([
+        { input: 'linked_issue', reason: 'not_referenced' },
+        { input: 'specs', reason: 'none_attached' },
+      ]);
 
       const { app: app2 } = await appWith({ intel: fakeIntel({ degraded: 'index_partial' }) });
       const poor = await newPr({ files: [], body: null });
       const body = (await post(app2, poor.id)).json();
-      expect(body.missing_inputs).toHaveLength(4);
+      expect(body.missing_inputs).toHaveLength(6);
       const seen = new Set<string>();
       for (const m of body.missing_inputs) {
         expect(Object.keys(m).sort()).toEqual(['input', 'reason']);
@@ -862,7 +872,14 @@ d('PR brief API (Testcontainers pg)', () => {
         expect(seen.has(key)).toBe(false);
         seen.add(key);
       }
-      expect([...seen].sort()).toEqual(['blast/index_partial', 'diff/not_loaded', 'intent/not_computed', 'pr_description/empty']);
+      expect([...seen].sort()).toEqual([
+        'blast/index_partial',
+        'diff/not_loaded',
+        'intent/not_computed',
+        'linked_issue/not_referenced',
+        'pr_description/empty',
+        'specs/none_attached',
+      ]);
     });
 
     it('H31 C-5: specs_used is an array, [] here', () => {

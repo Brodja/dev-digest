@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { renderProjectContextBlock } from '@devdigest/reviewer-core';
 import { RiskSeverity } from '@devdigest/shared';
 import type { BlastRadius, ChatMessage, Intent, MissingInput, SmartDiffRole } from '@devdigest/shared';
 import { wrapUntrusted } from '../../platform/prompt.js';
@@ -41,13 +42,13 @@ export interface BriefPromptFile {
   findingLines: readonly number[];
 }
 
-/** A linked issue (Plan 012 fills it). */
+/** The linked issue: `label` names it, `text` is its title and body (cut from its end by the budget). */
 export interface BriefPromptIssue {
   label: string;
   text: string;
 }
 
-/** An attached specification document (Plan 012 fills them). */
+/** An attached specification document, as read from the clone. */
 export interface BriefPromptSpec {
   path: string;
   text: string;
@@ -62,6 +63,8 @@ export interface BriefPromptInput {
   blast: BlastRadius | null;
   /** The changed files in Smart Diff order. */
   files: readonly BriefPromptFile[];
+  /** Files the budget removed from the end of `files`; they are replaced by one "+K more files" line. */
+  moreFiles?: number;
   totals: { files: number; additions: number; deletions: number };
   missing: readonly MissingInput[];
   issue: BriefPromptIssue | null;
@@ -70,10 +73,11 @@ export interface BriefPromptInput {
 
 const SYSTEM = [
   'You write the brief of a pull request for a human reviewer who is about to read it. You see the title,',
-  'the description, the stored intent, the blast radius of the changed symbols, and the changed files in',
-  'reading order, each with its role, its added and removed line counts, its changed line ranges and the',
-  'lines of earlier review findings. The changes themselves (the added and removed lines) are not provided,',
-  'by design.',
+  'the description, the stored intent, the linked issue, the blast radius of the changed symbols, the',
+  'project documents (specifications) attached to the repository, and the changed files in reading order,',
+  'each with its role, its added and removed line counts, its changed line ranges and the lines of earlier',
+  'review findings. A line "+K more files" ends a file list that was shortened. The changes themselves',
+  '(the added and removed lines) are not provided, by design.',
   '',
   'Return these fields. Write all text in English, plain text only (no markdown, no HTML).',
   `- summary: 1-3 sentences on what this PR does and why, at most ${MAX_SUMMARY_CHARS} characters.`,
@@ -129,14 +133,15 @@ function rangesText(hunks: readonly HunkRange[]): string {
   return hunks.map((h) => `-${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines}`).join('; ');
 }
 
-function filesText(files: readonly BriefPromptFile[]): string {
-  if (files.length === 0) return '(no changed files are known)';
+function filesText(files: readonly BriefPromptFile[], moreFiles: number): string {
+  if (files.length === 0 && moreFiles === 0) return '(no changed files are known)';
   const lines: string[] = [];
   for (const f of files) {
     lines.push(`${f.path} [${f.role}] (+${f.additions}/-${f.deletions})`);
     lines.push(`  changed ranges: ${f.hunks.length === 0 ? 'none' : rangesText(f.hunks)}`);
     if (f.findingLines.length > 0) lines.push(`  finding lines: ${f.findingLines.join(', ')}`);
   }
+  if (moreFiles > 0) lines.push(`+${moreFiles} more files`);
   return lines.join('\n');
 }
 
@@ -153,28 +158,57 @@ function bodyText(body: string | null | undefined): string {
   return b === '' ? '(no description)' : b;
 }
 
+/** One named section of the user message, as sent. */
+interface PromptSection {
+  name: string;
+  text: string;
+}
+
 /**
- * System + user messages. Untrusted texts (PR title and description, intent, issue, specs,
- * paths, symbol and caller names) only inside `wrapUntrusted` blocks; the totals and the
- * missing-inputs list are made by code.
+ * The sections of the user message, in order. Untrusted texts (PR title and description,
+ * intent, issue, specs, paths, symbol and caller names) only inside `wrapUntrusted` blocks;
+ * the totals and the missing-inputs list are made by code. Each spec document is its own
+ * project-context block, the one a review sends and counts (`renderProjectContextBlock`).
  */
-export function buildBriefMessages(input: BriefPromptInput): ChatMessage[] {
-  const parts: string[] = [
-    section('pr-title', input.title),
-    section('pr-description', bodyText(input.body)),
+function sections(input: BriefPromptInput): PromptSection[] {
+  const out: PromptSection[] = [
+    { name: 'pr-title', text: section('pr-title', input.title) },
+    { name: 'pr-description', text: section('pr-description', bodyText(input.body)) },
   ];
-  if (input.intent) parts.push(section('pr-intent', intentText(input.intent)));
-  if (input.issue) parts.push(section('linked-issue', `${input.issue.label}\n${input.issue.text}`));
-  if (input.specs.length > 0) {
-    parts.push(section('spec-documents', input.specs.map((s) => `### ${s.path}\n${s.text}`).join('\n\n')));
+  if (input.intent) out.push({ name: 'pr-intent', text: section('pr-intent', intentText(input.intent)) });
+  if (input.issue) {
+    out.push({ name: 'linked-issue', text: section('linked-issue', `${input.issue.label}\n${input.issue.text}`) });
   }
-  if (input.blast) parts.push(section('blast-radius', blastText(input.blast)));
-  parts.push(section('changed-files', filesText(input.files)));
+  if (input.specs.length > 0) {
+    const blocks = input.specs.map((s) => renderProjectContextBlock({ path: s.path, text: s.text }));
+    out.push({ name: 'project-context', text: `## project-context\n${blocks.join('\n\n')}` });
+  }
+  if (input.blast) out.push({ name: 'blast-radius', text: section('blast-radius', blastText(input.blast)) });
+  out.push({
+    name: 'changed-files',
+    text: section('changed-files', filesText(input.files, input.moreFiles ?? 0)),
+  });
   const { files, additions, deletions } = input.totals;
-  parts.push(`## totals\n${files} file(s) changed, +${additions}/-${deletions}`);
-  parts.push(`## missing-inputs\n${missingText(input.missing)}`);
+  out.push({ name: 'totals', text: `## totals\n${files} file(s) changed, +${additions}/-${deletions}` });
+  out.push({ name: 'missing-inputs', text: `## missing-inputs\n${missingText(input.missing)}` });
+  return out;
+}
+
+/** System + user messages: the exact strings the call sends and the budget counts. */
+export function buildBriefMessages(input: BriefPromptInput): ChatMessage[] {
   return [
     { role: 'system', content: SYSTEM },
-    { role: 'user', content: parts.join('\n\n') },
+    { role: 'user', content: sections(input).map((s) => s.text).join('\n\n') },
+  ];
+}
+
+/** The `brief.prompt` log: each section's name and token count (`system` first), never its text (NFR-3). */
+export function describeSections(
+  input: BriefPromptInput,
+  countTokens: (text: string) => number,
+): { name: string; tokens: number }[] {
+  return [
+    { name: 'system', tokens: countTokens(SYSTEM) },
+    ...sections(input).map((s) => ({ name: s.name, tokens: countTokens(s.text) })),
   ];
 }
