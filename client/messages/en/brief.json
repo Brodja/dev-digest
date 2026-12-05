@@ -10,6 +10,48 @@
   "overlap": "{count} overlap",
   "unavailable": "Brief not available yet.",
   "unavailableHint": "Run a review or open the PR to compute it.",
+  "title": "PR Brief",
+  "summary": {
+    "regenerateAria": "Regenerate brief",
+    "loading": "Generating the brief",
+    "tokens": "{tokensIn}→{tokensOut}",
+    "stale": "Brief generated for an older commit {sha}",
+    "dropped": "{count} item(s) removed: file not in this PR or its blast radius"
+  },
+  "status": {
+    "loading": "Loading the brief",
+    "none": "No brief has been generated for this PR yet.",
+    "generate": "Generate brief",
+    "loadFailed": "Could not load the PR brief.",
+    "generateFailed": "Could not generate the brief.",
+    "unconfigured": "The Risk Brief model has no API key",
+    "openModelSettings": "Open model settings",
+    "retry": "Retry"
+  },
+  "risks": {
+    "title": "Risk areas",
+    "loading": "Loading the risk areas",
+    "severity": {
+      "high": "High severity",
+      "medium": "Medium severity",
+      "low": "Low severity"
+    }
+  },
+  "focus": {
+    "title": "Review focus — read these first",
+    "loading": "Loading the review focus",
+    "empty": "No review focus items remain.",
+    "item": "{file} — {reason}",
+    "itemWithLine": "{file}:{line} — {reason}"
+  },
+  "inputs": {
+    "missing": "Missing inputs",
+    "specsUsed": "Specs used",
+    "specsSkipped": "Specs skipped",
+    "missingInput": "{input}: {reason}",
+    "specUsed": "{path} · {tokens} tokens",
+    "specSkipped": "{path}: {reason}"
+  },
   "why": {
     "title": "git-why",
     "blame": "blame",
