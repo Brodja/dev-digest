@@ -113,22 +113,22 @@ Spec Non-goals. **Plan 010:** AC-1...AC-9, AC-11, AC-12, AC-18...AC-28, AC-30, A
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-32 | T4 | H1 (unit) | - |
-| AC-33 | T1, T4 | H2 (unit) | - |
-| AC-34 | T4 | H3 (unit); manual (stack) screenshot | - |
-| AC-35 | T2 | H4 (unit) | - |
-| AC-36 | T1, T4 | H5 (unit); manual (stack) video | - |
-| AC-37 | T3 | H6 (unit) | - |
-| AC-38 | T3 | H7 (unit) | - |
-| AC-39 | T2 | H8 (unit) | - |
-| AC-40 | T2 | H9 (unit) | - |
-| AC-41 | T2 | H10 (unit) | - |
-| AC-42 | T4 | H11 (unit) | - |
-| AC-43 | T4 | H12 (unit) | - |
-| AC-44 | T4 | H13 (unit) | - |
-| AC-45 | T3 | H14 (unit) | - |
-| NFR-4 | T2, T3 | H15 (unit) | - |
-| NFR-5 | T1 | H16 (unit, check) | - |
-| NFR-7 | T2, T3, T4 | H17 (unit) | - |
-| NFR-8 | T2, T3 | H18 (unit) | - |
-| U-6 | T3 | H15 (via NFR-4) | - |
+| AC-32 | T4 | H1 (unit) | f960fba |
+| AC-33 | T1, T4 | H2 (unit) | f960fba |
+| AC-34 | T4 | H3 (unit); manual (stack) screenshot | f960fba |
+| AC-35 | T2 | H4 (unit) | f960fba |
+| AC-36 | T1, T4 | H5 (unit); manual (stack) video | f960fba |
+| AC-37 | T3 | H6 (unit) | f960fba |
+| AC-38 | T3 | H7 (unit) | f960fba |
+| AC-39 | T2 | H8 (unit) | f960fba |
+| AC-40 | T2 | H9 (unit) | f960fba |
+| AC-41 | T2 | H10 (unit) | f960fba |
+| AC-42 | T4 | H11 (unit) | f960fba |
+| AC-43 | T4 | H12 (unit) | f960fba |
+| AC-44 | T4 | H13 (unit) | f960fba |
+| AC-45 | T3 | H14 (unit) | f960fba |
+| NFR-4 | T2, T3 | H15 (unit) | f960fba |
+| NFR-5 | T1 | H16 (unit, check) | f960fba |
+| NFR-7 | T2, T3, T4 | H17 (unit) | f960fba |
+| NFR-8 | T2, T3 | H18 (unit) | f960fba |
+| U-6 | T3 | H15 (via NFR-4) | f960fba |
