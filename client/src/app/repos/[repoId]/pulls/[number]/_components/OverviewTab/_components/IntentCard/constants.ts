@@ -11,5 +11,3 @@ export const CONFIDENCE_COLOR: Record<IntentConfidence, string> = {
 
 /** Only references the user can act on get a chip; title/body/file_list are implicit. */
 export const CHIP_SOURCE_KINDS = ["repo_file", "github_ref", "url"] as const satisfies readonly IntentSourceKind[];
-
-export const MODELS_SETTINGS_HREF = "/settings/models";

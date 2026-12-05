@@ -277,22 +277,3 @@ export function issueErrorReason(err: unknown): IssueMissingReason {
   const status = (err as { status?: unknown } | null)?.status;
   return status === 404 ? 'not_found' : 'github_unavailable';
 }
-
-/** AC-14: agents by name, ties by agent id (the order of `used_by` in Project Context). */
-export function byAgent(a: { id: string; name: string }, b: { id: string; name: string }): number {
-  return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
-}
-
-/** AC-14: each path once, the first occurrence wins; the order of the lists is kept. */
-export function uniquePaths(lists: readonly (readonly string[])[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const list of lists) {
-    for (const path of list) {
-      if (seen.has(path)) continue;
-      seen.add(path);
-      out.push(path);
-    }
-  }
-  return out;
-}

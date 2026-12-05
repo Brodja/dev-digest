@@ -11,11 +11,9 @@ import {
 } from '../src/modules/brief/budget.js';
 import { INPUT_BUDGET_TOKENS } from '../src/modules/brief/constants.js';
 import {
-  byAgent,
   issueErrorReason,
   linkedIssueNumber,
   missingInputs,
-  uniquePaths,
 } from '../src/modules/brief/helpers.js';
 import {
   buildBriefMessages,
@@ -29,7 +27,7 @@ import {
  * H5 AC-16 (shorten step by step), H6 AC-17 (spec documents fill what is left),
  * H7 AC-18 (the 012 reasons), H8 AC-19 + U-2 + U-3 (untrusted blocks), H10 NFR-2
  * (EC-10 + 20 documents, counted with the real cl100k_base tokenizer), and the pure
- * helpers behind AC-13 / AC-14 / AC-29.
+ * helpers behind AC-13 / AC-29 (the AC-14 list order is tested on ContextService, context-service.test.ts).
  * The integration side (the real service, GitHub, the clone, the logs) is brief-input.it.test.ts.
  */
 
@@ -594,7 +592,7 @@ function full8(): Partial<BriefPromptInput> {
   };
 }
 
-// ---- messagesTokens + the helpers behind AC-13 / AC-14 -----------------------------
+// ---- messagesTokens + the helpers behind AC-13 -------------------------------------
 
 describe('messagesTokens: the system and the user message, counted one by one and added (NFR-2)', () => {
   it('adds the count of each message', () => {
@@ -624,28 +622,6 @@ describe('AC-13: the first #N of the description (the rule of GET /pulls/:id)', 
       expect(linkedIssueNumber(body as string | null | undefined)).toBeNull();
     },
   );
-});
-
-describe('AC-14: agents by name then id, each path once', () => {
-  it('agents are taken by name, ties by agent id', () => {
-    const agents = [
-      { id: 'b-2', name: 'Same' },
-      { id: 'a-1', name: 'Zed' },
-      { id: 'a-9', name: 'Alpha' },
-      { id: 'b-1', name: 'Same' },
-    ];
-    expect([...agents].sort(byAgent).map((a) => a.id)).toEqual(['a-9', 'b-1', 'b-2', 'a-1']);
-  });
-
-  it('each path once: the first occurrence wins and the order of the lists is kept', () => {
-    expect(uniquePaths([['a.md', 'shared.md'], ['shared.md', 'b.md'], [], ['a.md', 'c.md']])).toEqual([
-      'a.md',
-      'shared.md',
-      'b.md',
-      'c.md',
-    ]);
-    expect(uniquePaths([])).toEqual([]);
-  });
 });
 
 // ---- helpers ---------------------------------------------------------------------

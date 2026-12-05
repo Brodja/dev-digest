@@ -345,3 +345,54 @@ describe('NFR-5 performance', () => {
     expect(ms).toBeLessThan(3000);
   });
 });
+
+describe('AC-14 pathsOfEnabledAgents: agents by name then id, each path once', () => {
+  /** A service whose agent repository lists `agents` and gives each its own paths (no skills, no clone). */
+  function pathsService(agents: { id: string; name: string }[], own: Record<string, string[]>) {
+    return new ContextService({
+      db: {},
+      config: { contextRoots: [] },
+      cloneFiles: {},
+      tokenizer: { count: (s: string) => s.length },
+      agentsRepo: {
+        contextDocUsage: async () => [],
+        enabledSkillLinksInWorkspace: async () => [],
+        listEnabled: async () => agents,
+        contextPaths: async (id: string) => own[id] ?? [],
+      },
+      skillsRepo: { activeContextDocs: async () => [] },
+      repoIntel: { getIndexState: async () => ({ updatedAt: new Date('2026-12-01T10:00:00Z') }) },
+    } as never);
+  }
+
+  it('agents are taken by name, ties by agent id', async () => {
+    const agents = [
+      { id: 'b-2', name: 'Same' },
+      { id: 'a-1', name: 'Zed' },
+      { id: 'a-9', name: 'Alpha' },
+      { id: 'b-1', name: 'Same' },
+    ];
+    const own = Object.fromEntries(agents.map((a) => [a.id, [`${a.id}.md`]]));
+    expect(await pathsService(agents, own).pathsOfEnabledAgents('w')).toEqual([
+      'a-9.md',
+      'b-1.md',
+      'b-2.md',
+      'a-1.md',
+    ]);
+  });
+
+  it('each path once: the first occurrence wins and the order of the lists is kept', async () => {
+    const agents = ['A', 'B', 'C', 'D'].map((name) => ({ id: name.toLowerCase(), name }));
+    const own = { a: ['a.md', 'shared.md'], b: ['shared.md', 'b.md'], c: [], d: ['a.md', 'c.md'] };
+    expect(await pathsService(agents, own).pathsOfEnabledAgents('w')).toEqual([
+      'a.md',
+      'shared.md',
+      'b.md',
+      'c.md',
+    ]);
+  });
+
+  it('no enabled agent: an empty list', async () => {
+    expect(await pathsService([], {}).pathsOfEnabledAgents('w')).toEqual([]);
+  });
+});

@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, Skeleton } from "@devdigest/ui";
-import { MODELS_SETTINGS_HREF } from "./constants";
+import { MODELS_SETTINGS_HREF } from "../../constants";
 import type { BriefFailure } from "../../helpers";
 import { s } from "./styles";
 

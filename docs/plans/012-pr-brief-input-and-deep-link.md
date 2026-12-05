@@ -16,7 +16,8 @@ Spec Non-goals. **Plan 010:** AC-1...AC-9, AC-11, AC-12, AC-20...AC-28, AC-30, A
 
 ## 4. Context
 `D/` = `client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/`, `V/` = `client/src/components/diff-viewer/`.
-- Plan 010: `BriefPromptInput` has `issue` (null) and `specs` ([]); `BriefDeps` has github, agentsRepo, skillsRepo, context -> no type change.
+- Plan 010: `BriefPromptInput` has `issue` (null) and `specs` ([]) -> no type change there. `BriefDeps` holds github and `context`; it has no agent or skill repository: the AC-14 list comes from `context.pathsOfEnabledAgents` (`server/src/modules/brief/service.ts:90`, `:395`).
+- `server/src/modules/context/service.ts:273-300` `pathsOfEnabledAgents(workspaceId)` is the one resolver of the AC-14 list (the brief only calls it): `listEnabled` sorted by name, then id; per agent `contextPaths`, then `inheritedDocs(own, links, docs)`; each path once, the first occurrence wins; empty when no enabled agent has a document; lists only, never the clone. `server/src/modules/agents/repository.ts:338` `contextPaths`.
 - `server/src/adapters/github/octokit.ts:127-135` first match of `/(?:closes|fixes|resolves)?\s*#(\d+)/i`; `server/src/modules/intent/service.ts:420-433` `getIssue`, 404 via `status`.
 - `server/src/modules/reviews/run-executor.ts:518-526` own paths + `inheritedDocs` -> `context.forRun`; `server/src/modules/agents/repository.ts:88-93` `listEnabled` (unordered).
 - `server/src/modules/context/service.ts:223-257` `forRun` (2 MiB, missing / unreadable / too_large; budget from config at `:242`); `reviewer-core/src/prompt.ts:127` `renderProjectContextBlock`.
@@ -29,7 +30,7 @@ Spec Non-goals. **Plan 010:** AC-1...AC-9, AC-11, AC-12, AC-20...AC-28, AC-30, A
 | client | `V/`, `D/`, `page.tsx` | components, app | focus line, notes, URL params |
 
 ## 6. Contracts & data
-No contract change. `forRun(clonePath, paths, inherited = [], budgetTokens = config.contextBudgetTokens)`. `brief.json` `focus.notInDiff` "File not in this PR's diff: {path}", `focus.lineOutside` "Line {line} is outside the changed lines".
+No contract change. `forRun(clonePath, paths, inherited = [], budgetTokens = config.contextBudgetTokens)`. New server-internal methods: `ContextService.pathsOfEnabledAgents(workspaceId): Promise<string[]>` (also on `BriefDeps.context`, next to `forRun`); `ContextDeps.agentsRepo` gains `listEnabled(workspaceId): Promise<{ id: string; name: string }[]>` and `contextPaths(agentId): Promise<string[]>`. `brief.json` `focus.notInDiff` "File not in this PR's diff: {path}", `focus.lineOutside` "Line {line} is outside the changed lines".
 
 ## 8. Tasks
 ### Implementer A - server
