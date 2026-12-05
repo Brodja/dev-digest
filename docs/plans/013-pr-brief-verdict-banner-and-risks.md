@@ -103,11 +103,11 @@ export function riskFileHref(pathname: string, current: { toString(): string }, 
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-51 | T1 | H1 (unit); manual (stack) screenshot | — |
-| AC-52 | T1 | H2 (unit); manual (stack) | — |
-| AC-53 | T2 | H3 (unit); manual (stack) | — |
-| AC-54 | T2 | H4 (unit); manual (stack) | — |
-| NFR-4 | T1, T2 | H5 (unit) | — |
-| NFR-7 | T1, T2 | H6 (unit) | — |
-| NFR-8 | T1, T2 | H7 (unit) | — |
-| U-6 | T1, T2 | H5 (via NFR-4) | — |
+| AC-51 | T1 | H1 (unit); manual (stack) screenshot | b050266 |
+| AC-52 | T1 | H2 (unit); manual (stack) | b050266 |
+| AC-53 | T2 | H3 (unit); manual (stack) | b050266 |
+| AC-54 | T2 | H4 (unit); manual (stack) | b050266 |
+| NFR-4 | T1, T2 | H5 (unit) | b050266 |
+| NFR-7 | T1, T2 | H6 (unit) | b050266 |
+| NFR-8 | T1, T2 | H7 (unit) | b050266 |
+| U-6 | T1, T2 | H5 (via NFR-4) | b050266 |
