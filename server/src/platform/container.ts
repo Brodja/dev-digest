@@ -38,6 +38,9 @@ import { MAX_CALLERS_PER_SYMBOL } from '../modules/repo-intel/constants.js';
 import { SkillsService } from '../modules/skills/service.js';
 import { SkillsRepository } from '../modules/skills/repository.js';
 import { IntentService } from '../modules/intent/service.js';
+import { BriefService } from '../modules/brief/service.js';
+import { BlastService } from '../modules/blast/service.js';
+import { SmartDiffService } from '../modules/smart-diff/service.js';
 import { ContextService } from '../modules/context/service.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
@@ -98,6 +101,9 @@ export class Container {
   private _skillsRepo?: SkillsRepository;
   private _skills?: SkillsService;
   private _intent?: IntentService;
+  private _brief?: BriefService;
+  private _blast?: BlastService;
+  private _smartDiff?: SmartDiffService;
   private _context?: ContextService;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
@@ -157,6 +163,24 @@ export class Container {
    */
   get intent(): IntentService {
     return (this._intent ??= new IntentService(this));
+  }
+
+  /**
+   * PR brief generator. A singleton on purpose: its in-flight map makes two parallel
+   * POSTs for one PR cost one model call (AC-8).
+   */
+  get brief(): BriefService {
+    return (this._brief ??= new BriefService(this));
+  }
+
+  /** Blast radius from the repo index; the brief reads it through here (no model call). */
+  get blast(): BlastService {
+    return (this._blast ??= new BlastService(this));
+  }
+
+  /** Smart Diff (files grouped by role); the brief reads the reading order through here. */
+  get smartDiff(): SmartDiffService {
+    return (this._smartDiff ??= new SmartDiffService(this));
   }
 
   /**

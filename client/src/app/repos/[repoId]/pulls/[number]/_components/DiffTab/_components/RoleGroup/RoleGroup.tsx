@@ -1,5 +1,6 @@
 /* RoleGroup — one Smart Diff group: sticky header (role colour, label,
-   description, `● N` files with findings, `N files`) and, when open, its files. */
+   description, `● N` files with findings, `N files`) and, when open, its files.
+   A deep-link `focus` on one of its files opens the group, now and on change. */
 "use client";
 
 import React from "react";
@@ -9,6 +10,7 @@ import type { SmartDiffRole } from "@devdigest/shared";
 import { DiffViewer, type DiffCommentApi, type DiffFindingsApi } from "@/components/diff-viewer";
 import type { PrFile } from "@/lib/types";
 import { COLLAPSED_ROLES, ROLE_COLOR, ROLE_DESC_KEY, ROLE_LABEL_KEY } from "../../constants";
+import type { FocusTarget } from "../../helpers";
 import { s } from "./styles";
 
 export function RoleGroup({
@@ -18,6 +20,7 @@ export function RoleGroup({
   findingFiles,
   commenting,
   findings,
+  focus,
 }: {
   role: SmartDiffRole;
   files: PrFile[];
@@ -26,11 +29,19 @@ export function RoleGroup({
   findingFiles: number;
   commenting: DiffCommentApi;
   findings: DiffFindingsApi;
+  /** Deep-link target; the group holding its file opens. */
+  focus?: FocusTarget;
 }) {
   const t = useTranslations("prReview");
-  const [open, setOpen] = React.useState(!COLLAPSED_ROLES.includes(role));
+  const holdsFocus = !!focus && files.some((f) => f.path === focus.path);
+  const [open, setOpen] = React.useState(holdsFocus || !COLLAPSED_ROLES.includes(role));
   const expandable = files.length > 0;
   const expanded = expandable && open;
+
+  // A later focus change (new URL) reopens a group the user closed; closing it by hand stays closed.
+  React.useEffect(() => {
+    if (holdsFocus) setOpen(true);
+  }, [holdsFocus, focus?.path, focus?.line]);
 
   return (
     <section>
@@ -56,7 +67,7 @@ export function RoleGroup({
       </div>
       {expanded && (
         <div style={s.body}>
-          <DiffViewer files={files} commenting={commenting} findings={findings} />
+          <DiffViewer files={files} commenting={commenting} findings={findings} focus={focus} />
         </div>
       )}
     </section>

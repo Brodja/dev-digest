@@ -1,5 +1,6 @@
 /* FileCard — one collapsible file in the diff: header (path, +/- stat, comment
-   count) and, when open, its parsed lines plus any outdated comments. */
+   count) and, when open, its parsed lines plus any outdated comments. With
+   `focusLine` (a deep link) it opens, scrolls into view and highlights the line. */
 "use client";
 
 import React from "react";
@@ -24,6 +25,20 @@ import { CodeLine } from "../CodeLine";
 import { OutdatedComments } from "../OutdatedComments";
 import { OutOfPatchFindings } from "../OutOfPatchFindings";
 
+/** How long the focused line stays highlighted. */
+const FOCUS_HIGHLIGHT_MS = 2000;
+
+/** A rendered new-side line: the only kind a `line` deep link can point at. */
+function isNewSideLine(ln: Line, no: number): boolean {
+  return (ln.kind === "add" || ln.kind === "ctx") && ln.newNo === no;
+}
+
+/** "Line n is outside the changed lines" — its own component so the `brief` messages load only when it shows. */
+function LineOutsideNote({ line }: { line: number }) {
+  const t = useTranslations("brief");
+  return <div style={s.lineOutside}>{t("focus.lineOutside", { line: String(line) })}</div>;
+}
+
 /** Threads anchored to a given parsed line (RIGHT=new, LEFT=old). */
 function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): CommentThread[] {
   if (matched.size === 0) return [];
@@ -46,16 +61,42 @@ export function FileCard({
   file,
   commenting,
   findings,
+  focusLine,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: DiffFindingsApi;
+  /** Deep link: undefined = not the target card; null or 0 = the whole file; n = new-side line n. */
+  focusLine?: number | null;
 }) {
   const t = useTranslations("shell");
+  const focused = focusLine !== undefined;
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    focused || (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
+  const [highlighted, setHighlighted] = React.useState(false);
+  const cardRef = React.useRef<HTMLDivElement>(null);
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+
+  const focusNo = focusLine ?? 0;
+  const lineShown = focusNo > 0 && lines.some((ln) => isNewSideLine(ln, focusNo));
+  const lineOutside = focused && focusNo > 0 && !lineShown;
+
+  React.useEffect(() => {
+    if (!focused) return;
+    setOpen(true);
+    if (lineShown) {
+      // The row scrolls itself once `highlight` turns on; the highlight clears after 2 s.
+      setHighlighted(true);
+      const timer = setTimeout(() => setHighlighted(false), FOCUS_HIGHLIGHT_MS);
+      return () => {
+        clearTimeout(timer);
+        setHighlighted(false);
+      };
+    }
+    // `?.` — jsdom and old engines have no scrollIntoView.
+    cardRef.current?.scrollIntoView?.({ block: "start" });
+  }, [focused, focusNo, lineShown]);
 
   // Keys of the rendered lines: comment threads and findings anchor to them.
   const renderedKeys = React.useMemo(() => {
@@ -86,7 +127,7 @@ export function FileCard({
     : 0;
 
   return (
-    <div style={s.fileCard}>
+    <div ref={cardRef} style={s.fileCard}>
       <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
@@ -114,6 +155,7 @@ export function FileCard({
           </span>
         )}
       </div>
+      {lineOutside && <LineOutsideNote line={focusNo} />}
       {open && (
         <div style={s.fileBody}>
           {lines.length === 0 ? (
@@ -128,6 +170,7 @@ export function FileCard({
                 commenting={commenting}
                 findings={findings}
                 lineFindings={findingsForLine(ln, matchedFindings)}
+                highlight={highlighted && lineShown && isNewSideLine(ln, focusNo)}
               />
             ))
           )}

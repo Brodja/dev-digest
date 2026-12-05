@@ -2,7 +2,7 @@
    - Findings panel (VerdictBanner + FindingCards)
    - RunReviewDropdown (run all / a specific agent) + live SSE RunStatus
    - Basic file-by-file diff viewer in the Files tab
-   Tab state lives in query (?tab). */
+   Tab state lives in query (?tab); the Files changed deep link adds ?file and ?line. */
 "use client";
 
 import React from "react";
@@ -180,6 +180,8 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             canComment={pr.status === "open"}
+            focusFile={search.get("file")}
+            focusLine={search.get("line")}
           />
         )}
       </div>

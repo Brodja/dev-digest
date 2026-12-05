@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Provider } from './knowledge.js';
 
 /**
  * PR Brief building blocks: Intent, Blast radius, Risks, PR History,
@@ -95,7 +96,8 @@ export const Risk = z.object({
   title: z.string(),
   explanation: z.string(),
   severity: RiskSeverity,
-  file_refs: z.array(z.string()),
+  /** Repo-relative paths, each a changed file of the PR or a blast radius file. At least one. */
+  file_refs: z.array(z.string()).min(1),
 });
 export type Risk = z.infer<typeof Risk>;
 
@@ -155,11 +157,90 @@ export const SmartDiff = z.object({
 });
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
-// ---- Composed PR Brief (pr_brief.json) ----
+// ---- PR Brief (pr_brief.json) ----
+
+/** Where to start reading (C-3): a changed file and a new-side line; 0 = the whole file. */
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().min(0),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
+/** An input the generation had to do without, or only in part (C-4). */
+export const MissingInput = z.object({
+  input: z.enum(['intent', 'blast', 'diff', 'pr_description', 'linked_issue', 'specs']),
+  reason: z.enum([
+    'not_computed',
+    'stale',
+    'flag_off',
+    'index_failed',
+    'index_partial',
+    'repo_too_large',
+    'no_data',
+    'failed',
+    'not_loaded',
+    'empty',
+    'not_referenced',
+    'github_unavailable',
+    'not_found',
+    'truncated',
+    'none_attached',
+  ]),
+});
+export type MissingInput = z.infer<typeof MissingInput>;
+
+/** A specification document that went into the prompt (C-5). */
+export const SpecUsed = z.object({
+  path: z.string(),
+  tokens: z.number().int(),
+});
+export type SpecUsed = z.infer<typeof SpecUsed>;
+
+/** A specification document that was left out, and why (C-6). */
+export const SpecSkipped = z.object({
+  path: z.string(),
+  reason: z.enum(['missing', 'unreadable', 'too_large', 'over_budget']),
+});
+export type SpecSkipped = z.infer<typeof SpecSkipped>;
+
+/** What the output check removed (C-7). */
+export const Dropped = z.object({
+  risks: z.number().int().min(0),
+  review_focus: z.number().int().min(0),
+});
+export type Dropped = z.infer<typeof Dropped>;
+
+/** The brief itself: what the model said, plus the facts it was given. */
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
+  summary: z.string().min(1).max(600),
   risks: Risks,
-  history: PrHistory,
+  review_focus: z.array(ReviewFocusItem),
+  intent: Intent.nullable(),
+  blast: BlastRadius.nullable(),
+  history: z.null(),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+/** What `pr_brief.json` holds: the brief with the facts of its generation. */
+export const PrBriefStored = PrBrief.extend({
+  pr_id: z.string().uuid(),
+  head_sha: z.string(),
+  generated_at: z.string().datetime(),
+  provider: Provider,
+  model: z.string(),
+  missing_inputs: z.array(MissingInput),
+  specs_used: z.array(SpecUsed),
+  specs_skipped: z.array(SpecSkipped),
+  dropped: Dropped,
+  tokens_in: z.number().int(),
+  tokens_out: z.number().int(),
+  cost_usd: z.number().nullable(),
+});
+export type PrBriefStored = z.infer<typeof PrBriefStored>;
+
+/** The body of `GET` and `POST /pulls/:id/brief` (C-1). */
+export const PrBriefRecord = PrBriefStored.extend({
+  stale: z.boolean(),
+});
+export type PrBriefRecord = z.infer<typeof PrBriefRecord>;
