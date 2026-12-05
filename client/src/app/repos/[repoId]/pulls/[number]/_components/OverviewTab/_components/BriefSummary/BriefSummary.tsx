@@ -4,9 +4,9 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Card, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { PrBriefRecord } from "@devdigest/shared";
-import { formatCost } from "@/components/RunCostBadge";
-import { droppedTotal, formatKTokens } from "./helpers";
-import { BriefInputs } from "./_components/BriefInputs";
+import { VerdictBanner } from "@/app/repos/[repoId]/pulls/[number]/_components/VerdictBanner";
+import type { LatestVerdict } from "../../helpers";
+import { BriefDetails } from "./_components/BriefDetails";
 import { s } from "./styles";
 
 interface BriefSummaryProps {
@@ -14,12 +14,13 @@ interface BriefSummaryProps {
   /** A generation is running: skeletons replace the text, the refresh button is disabled. */
   pending: boolean;
   onRegenerate: () => void;
+  /** The PR's latest review verdict: set, the block is its verdict banner with the brief's summary as text; null or absent, the plain summary card. */
+  verdict?: LatestVerdict | null;
 }
 
 /** The model-written summary with how it was made. Every model-written string is rendered as plain text. */
-export function BriefSummary({ brief, pending, onRegenerate }: BriefSummaryProps) {
+export function BriefSummary({ brief, pending, onRegenerate, verdict = null }: BriefSummaryProps) {
   const t = useTranslations("brief");
-  const dropped = droppedTotal(brief.dropped);
 
   const actions = (
     <div style={s.actions}>
@@ -39,6 +40,30 @@ export function BriefSummary({ brief, pending, onRegenerate }: BriefSummaryProps
     </div>
   );
 
+  const skeleton = (
+    <div style={verdict ? s.bannerSkeleton : s.skeleton} aria-label={t("summary.loading")}>
+      <Skeleton height={16} width="90%" />
+      <Skeleton height={16} width="75%" />
+      <Skeleton height={14} width="40%" />
+    </div>
+  );
+
+  if (verdict) {
+    return (
+      <VerdictBanner
+        verdict={verdict.verdict}
+        summary={pending ? null : brief.summary}
+        score={verdict.score}
+        findingsCount={verdict.findingsCount}
+        blockers={verdict.blockers}
+        showZeroBlockers
+        actions={actions}
+      >
+        {pending ? skeleton : <BriefDetails brief={brief} />}
+      </VerdictBanner>
+    );
+  }
+
   return (
     <Card pad>
       <SectionLabel icon="Sparkles" right={actions}>
@@ -46,30 +71,11 @@ export function BriefSummary({ brief, pending, onRegenerate }: BriefSummaryProps
       </SectionLabel>
 
       {pending ? (
-        <div style={s.skeleton} aria-label={t("summary.loading")}>
-          <Skeleton height={16} width="90%" />
-          <Skeleton height={16} width="75%" />
-          <Skeleton height={14} width="40%" />
-        </div>
+        skeleton
       ) : (
         <>
           <p style={s.summary}>{brief.summary}</p>
-          <div style={s.meta}>
-            <Badge mono>{`${brief.provider}/${brief.model}`}</Badge>
-            <span className="tnum">
-              {t("summary.tokens", {
-                tokensIn: formatKTokens(brief.tokens_in),
-                tokensOut: formatKTokens(brief.tokens_out),
-              })}
-            </span>
-            <span className="tnum">{formatCost(brief.cost_usd)}</span>
-          </div>
-          {dropped > 0 && <p style={s.note}>{t("summary.dropped", { count: dropped })}</p>}
-          <BriefInputs
-            missing={brief.missing_inputs}
-            used={brief.specs_used}
-            skipped={brief.specs_skipped}
-          />
+          <BriefDetails brief={brief} />
         </>
       )}
     </Card>

@@ -11,16 +11,6 @@ export const s = {
     overflowWrap: "anywhere",
   } satisfies CSSProperties,
   skeleton: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
-  meta: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 14,
-    paddingTop: 12,
-    borderTop: "1px solid var(--border)",
-    fontSize: 12,
-    color: "var(--text-muted)",
-  } satisfies CSSProperties,
-  note: { fontSize: 12, color: "var(--text-muted)", margin: "10px 0 0" } satisfies CSSProperties,
+  /** The skeleton under a verdict banner's title row (no section label above it). */
+  bannerSkeleton: { display: "flex", flexDirection: "column", gap: 8, marginTop: 10 } satisfies CSSProperties,
 } as const;

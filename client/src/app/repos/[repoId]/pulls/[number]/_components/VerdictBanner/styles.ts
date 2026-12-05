@@ -29,11 +29,13 @@ export const s = {
     flexWrap: "wrap",
   } satisfies CSSProperties,
   label: (color: string): CSSProperties => ({ fontSize: 18, fontWeight: 700, color }),
+  actions: { marginLeft: "auto" } satisfies CSSProperties,
   summary: {
     fontSize: 14,
     lineHeight: 1.55,
     color: "var(--text-secondary)",
     marginTop: 8,
+    overflowWrap: "anywhere",
   } satisfies CSSProperties,
   scoreCol: {
     display: "flex",

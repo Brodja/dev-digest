@@ -1,10 +1,12 @@
 "use client";
 
 import React from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Card, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
+import { Card, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { Risk } from "@devdigest/shared";
-import { SEVERITY_COLOR } from "./constants";
+import { riskFileHref } from "./helpers";
+import { RiskItem } from "./_components/RiskItem";
 import { s } from "./styles";
 
 interface RiskAreasProps {
@@ -13,9 +15,13 @@ interface RiskAreasProps {
   pending: boolean;
 }
 
-/** The risks the model flagged. Titles, explanations and paths are model output: plain text only. */
+/** The risks the model flagged. Each opens its explanation and links its files to Files changed. Titles, explanations and paths are model output: plain text only. */
 export function RiskAreas({ risks, pending }: RiskAreasProps) {
   const t = useTranslations("brief");
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const onOpenFile = (path: string) => router.push(riskFileHref(pathname, search, path));
 
   return (
     <Card pad>
@@ -32,26 +38,7 @@ export function RiskAreas({ risks, pending }: RiskAreasProps) {
       ) : (
         <ul style={s.list}>
           {risks.map((risk, i) => (
-            <li key={`${risk.title}:${i}`} style={s.item}>
-              <Icon.AlertTriangle
-                size={15}
-                role="img"
-                aria-label={t(`risks.severity.${risk.severity}`)}
-                data-severity={risk.severity}
-                style={{ ...s.icon, color: SEVERITY_COLOR[risk.severity] }}
-              />
-              <div style={s.body}>
-                <div style={s.title}>{risk.title}</div>
-                <p style={s.explanation}>{risk.explanation}</p>
-                <div style={s.refs}>
-                  {risk.file_refs.map((ref, j) => (
-                    <span key={`${ref}:${j}`} className="mono" style={s.ref}>
-                      {ref}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </li>
+            <RiskItem key={`${risk.title}:${i}`} risk={risk} onOpenFile={onOpenFile} />
           ))}
         </ul>
       )}

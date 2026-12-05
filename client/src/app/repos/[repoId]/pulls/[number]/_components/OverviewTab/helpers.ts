@@ -1,3 +1,4 @@
+import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
 
 /** Error codes of the brief endpoints — the server's BRIEF_ERR (server/src/modules/brief/constants.ts); change both together. */
@@ -34,4 +35,28 @@ function failureOf(source: BriefFailure["source"], err: unknown): BriefFailure |
 /** The failure to show: a failed generation first, else a failed read; "no brief yet" is not a failure. */
 export function briefFailure(generateError: unknown, loadError: unknown): BriefFailure | null {
   return (generateError ? failureOf("generate", generateError) : null) ?? (loadError ? failureOf("load", loadError) : null);
+}
+
+/** What the verdict banner on top of the brief shows. */
+export interface LatestVerdict {
+  verdict: Verdict;
+  score: number | null;
+  findingsCount: number;
+  /** CRITICAL findings that are not dismissed (the count the Agent runs tab shows). */
+  blockers: number;
+}
+
+/**
+ * The verdict of the PR's latest review: the first `kind: "review"` row (the API lists newest first).
+ * No such row, or a row without a verdict (a failed run), means no verdict.
+ */
+export function latestVerdict(reviews: readonly ReviewRecord[] | undefined): LatestVerdict | null {
+  const latest = reviews?.find((r) => r.kind === "review");
+  if (!latest?.verdict) return null;
+  return {
+    verdict: latest.verdict,
+    score: latest.score,
+    findingsCount: latest.findings.length,
+    blockers: latest.findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length,
+  };
 }

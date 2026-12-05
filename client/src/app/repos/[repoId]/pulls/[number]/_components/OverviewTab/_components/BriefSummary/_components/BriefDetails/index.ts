@@ -1,0 +1,1 @@
+export { BriefDetails } from "./BriefDetails";
