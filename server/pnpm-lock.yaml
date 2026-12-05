@@ -71,6 +71,9 @@ importers:
       postgres:
         specifier: ^3.4.9
         version: 3.4.9
+      pretty-bytes:
+        specifier: ^7.2.0
+        version: 7.2.0
       simple-git:
         specifier: ^4.1.0
         version: 4.1.0
@@ -2205,6 +2208,10 @@ packages:
   postgres@3.4.9:
     resolution: {integrity: sha512-GD3qdB0x1z9xgFI6cdRD6xu2Sp2WCOEoe3mtnyB5Ee0XrrL5Pe+e4CCnJrRMnL1zYtRDZmQQVbvOttLnKDLnaw==}
     engines: {node: '>=12'}
+
+  pretty-bytes@7.2.0:
+    resolution: {integrity: sha512-T2kroepGB5DRVbkN/nOpW03+VRWqdtJhZNuCW3wYk3chdPjgi4GcTBOaxWfHq1MIM0ypidxsSWbQaAiRpxnXmg==}
+    engines: {node: '>=20'}
 
   process-nextick-args@2.0.1:
     resolution: {integrity: sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag==}
@@ -4484,6 +4491,8 @@ snapshots:
       source-map-js: 1.2.3
 
   postgres@3.4.9: {}
+
+  pretty-bytes@7.2.0: {}
 
   process-nextick-args@2.0.1: {}
 
