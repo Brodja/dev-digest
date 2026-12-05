@@ -37,6 +37,9 @@ const EnvSchema = z.object({
   CONTEXT_DISCOVERY_ROOTS: z.string().optional(),
   // Project Context: token budget for the documents injected into one run.
   CONTEXT_BUDGET_TOKENS: z.coerce.number().int().positive().default(16000),
+  // Request context cache (`modules/_shared/context.ts`): how long a resolved workspace+user is
+  // reused, in milliseconds. 0 turns the cache off.
+  CONTEXT_CACHE_TTL_MS: z.coerce.number().int().nonnegative().default(60000),
   API_PORT: z.coerce.number().int().default(3001),
   // S2 (security hardening) — the API has no authentication, so it
   // binds to loopback by default. Binding anything wider (e.g. 0.0.0.0 inside
@@ -94,6 +97,8 @@ export type AppConfig = {
   contextRoots: string[];
   /** Token budget for the Project Context block of one run. */
   contextBudgetTokens: number;
+  /** How long `getContext` reuses a resolved workspace+user (ms). 0 = no caching. */
+  contextCacheTtlMs: number;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -130,5 +135,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .map((g) => g.trim())
       .filter((g) => g.length > 0),
     contextBudgetTokens: parsed.CONTEXT_BUDGET_TOKENS,
+    contextCacheTtlMs: parsed.CONTEXT_CACHE_TTL_MS,
   };
 }
