@@ -16,10 +16,13 @@ export function DiffViewer({
   files,
   commenting,
   findings,
+  focus,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   findings?: DiffFindingsApi;
+  /** Deep link target: the card with this exact path opens and scrolls; `line` null = the whole file. */
+  focus?: { path: string; line: number | null };
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -28,7 +31,13 @@ export function DiffViewer({
   return (
     <div style={s.list}>
       {files.map((f, i) => (
-        <FileCard key={i} file={f} commenting={commenting} findings={findings} />
+        <FileCard
+          key={i}
+          file={f}
+          commenting={commenting}
+          findings={findings}
+          focusLine={focus && f.path === focus.path ? focus.line : undefined}
+        />
       ))}
     </div>
   );

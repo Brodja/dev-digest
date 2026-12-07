@@ -67,6 +67,10 @@ export interface ContextDeps {
     enabledSkillLinksInWorkspace(
       workspaceId: string,
     ): Promise<{ agentId: string; agentName: string; skillId: string; order: number }[]>;
+    /** Enabled agents of the workspace, in no set order (read by `pathsOfEnabledAgents`). */
+    listEnabled(workspaceId: string): Promise<{ id: string; name: string }[]>;
+    /** One agent's own document paths in prompt order (read by `pathsOfEnabledAgents`). */
+    contextPaths(agentId: string): Promise<string[]>;
   };
   /** Documents of active skills (`container.skillsRepo`). */
   readonly skillsRepo: {
@@ -219,11 +223,14 @@ export class ContextService {
    * token budget, is left out and recorded with its reason — never an error. No clone
    * (`clonePath` null) → every path is `missing`. Reads only through `cloneFiles` (inside
    * the clone, 2 MiB per file); never touches git or GitHub, never logs document text.
+   * `budgetTokens` is the review's `CONTEXT_BUDGET_TOKENS` unless the caller sets its own
+   * (the PR brief passes `Infinity` and fits the documents itself, plan 012).
    */
   async forRun(
     clonePath: string | null,
     paths: readonly string[],
     inherited: readonly InheritedDoc[] = [],
+    budgetTokens: number = this.deps.config.contextBudgetTokens,
   ): Promise<ProjectContextRun> {
     const files = this.deps.cloneFiles;
     const items = [
@@ -239,7 +246,7 @@ export class ContextService {
     });
 
     const readable = loaded.filter((l): l is Extract<Loaded, { ok: true }> => l.ok);
-    const { overBudget } = fitBudget(readable, this.deps.config.contextBudgetTokens);
+    const { overBudget } = fitBudget(readable, budgetTokens);
     const over = new Set(overBudget);
 
     const run: ProjectContextRun = { docs: [], read: [], skipped: [] };
@@ -254,6 +261,42 @@ export class ContextService {
       }
     }
     return run;
+  }
+
+  /**
+   * The documents of every enabled agent of the workspace and of their active skills, each path
+   * once, in the order the PR brief sends them (plan 012, AC-14): agents by name, ties by id; an
+   * agent's own list first, then its skills' documents in the order a review uses; the first
+   * occurrence of a path wins. Empty when no enabled agent has a document. Reads the lists only,
+   * never the clone.
+   */
+  async pathsOfEnabledAgents(workspaceId: string): Promise<string[]> {
+    const { agentsRepo, skillsRepo } = this.deps;
+    const [enabled, links, docs] = await Promise.all([
+      agentsRepo.listEnabled(workspaceId),
+      agentsRepo.enabledSkillLinksInWorkspace(workspaceId),
+      skillsRepo.activeContextDocs(workspaceId),
+    ]);
+    const agents = [...enabled].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    const linksByAgent = new Map<string, { skillId: string; order: number }[]>();
+    for (const l of links) {
+      const list = linksByAgent.get(l.agentId) ?? [];
+      list.push({ skillId: l.skillId, order: l.order });
+      linksByAgent.set(l.agentId, list);
+    }
+    const ownLists = await Promise.all(agents.map((a) => agentsRepo.contextPaths(a.id)));
+    const seen = new Set<string>();
+    const paths: string[] = [];
+    agents.forEach((agent, i) => {
+      const own = ownLists[i] ?? [];
+      const inherited = inheritedDocs(own, linksByAgent.get(agent.id) ?? [], docs).map((d) => d.path);
+      for (const path of [...own, ...inherited]) {
+        if (seen.has(path)) continue;
+        seen.add(path);
+        paths.push(path);
+      }
+    });
+    return paths;
   }
 
   async document(workspaceId: string, repoId: string, path: string): Promise<ContextDocumentContent> {

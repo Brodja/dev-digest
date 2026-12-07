@@ -1,6 +1,7 @@
 /* DiffTab — Files changed. Smart order groups the files by role (5 groups, always)
    with counted findings; Original order is the flat list. Comments and findings
-   share one toggle. Smart/Original is local state: Smart on every open. */
+   share one toggle. Smart/Original is local state: Smart on every open.
+   `focusFile` / `focusLine` are the raw `file` / `line` URL parameters of a deep link. */
 "use client";
 
 import React from "react";
@@ -12,7 +13,7 @@ import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { buildFindingsIndex, countedReviews } from "@/lib/counted-findings";
 import { notify } from "@/lib/toast";
 import type { FindingActionKind, FindingRecord, PrFile } from "@devdigest/shared";
-import { commentsVisible, countFindings, filesWithFindings, groupFiles } from "./helpers";
+import { commentsVisible, countFindings, filesWithFindings, groupFiles, parseFocus } from "./helpers";
 import { RoleGroup } from "./_components/RoleGroup";
 import { InlineFinding } from "./_components/InlineFinding";
 import { s } from "./styles";
@@ -23,9 +24,24 @@ interface DiffTabProps {
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** `file` URL parameter: the changed file to open (untrusted). */
+  focusFile?: string | null;
+  /** `line` URL parameter: the new-side line to highlight (untrusted). */
+  focusLine?: string | null;
 }
 
-export function DiffTab({ prId, files, canComment }: DiffTabProps) {
+/** The `file` parameter names no changed file. It is URL text: shown as plain text only. */
+function NotInDiffNotice({ path }: { path: string }) {
+  const t = useTranslations("brief");
+  return (
+    <div style={s.notInDiff}>
+      <Icon.Info size={14} />
+      <span>{t("focus.notInDiff", { path })}</span>
+    </div>
+  );
+}
+
+export function DiffTab({ prId, files, canComment, focusFile, focusLine }: DiffTabProps) {
   const t = useTranslations("prReview");
   const { data: comments } = usePrComments(prId);
   const { data: reviews } = usePrReviews(prId);
@@ -43,6 +59,8 @@ export function DiffTab({ prId, files, canComment }: DiffTabProps) {
   const commentCount = comments?.length ?? 0;
   const toggleCount = commentCount + countedFindings;
   const groups = React.useMemo(() => groupFiles(files, smart.data), [files, smart.data]);
+  const parsedFocus = parseFocus(focusFile, focusLine, files);
+  const focus = parsedFocus && "path" in parsedFocus ? parsedFocus : undefined;
   const additions = files.reduce((n, f) => n + (f.additions ?? 0), 0);
   const deletions = files.reduce((n, f) => n + (f.deletions ?? 0), 0);
 
@@ -106,7 +124,7 @@ export function DiffTab({ prId, files, canComment }: DiffTabProps) {
 
   let body: React.ReactNode;
   if (!smartOrder) {
-    body = <DiffViewer files={files} commenting={commenting} findings={findings} />;
+    body = <DiffViewer files={files} commenting={commenting} findings={findings} focus={focus} />;
   } else if (smart.isError) {
     body = <ErrorState title={t("smartDiff.loadError")} onRetry={() => smart.refetch()} />;
   } else if (smart.isLoading) {
@@ -123,6 +141,7 @@ export function DiffTab({ prId, files, canComment }: DiffTabProps) {
             findingFiles={filesWithFindings(g.files, index)}
             commenting={commenting}
             findings={findings}
+            focus={focus}
           />
         ))}
       </div>
@@ -140,6 +159,7 @@ export function DiffTab({ prId, files, canComment }: DiffTabProps) {
           <span>{t("smartDiff.notReviewed")}</span>
         </div>
       )}
+      {parsedFocus && "unknown" in parsedFocus && <NotInDiffNotice path={parsedFocus.unknown} />}
       {body}
     </section>
   );

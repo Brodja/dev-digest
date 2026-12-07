@@ -8,7 +8,7 @@ import type { FindingRecord } from "@devdigest/shared";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
 import type { DiffFindingsApi } from "../findings";
-import { s, lineRowFor, lineSignFor, findingRowFor, findingLabelFor, findingCards } from "../styles";
+import { s, lineRowFor, lineSignFor, findingRowFor, findingLabelFor, findingCards, highlightRowFor } from "../styles";
 import { highestSeverity } from "@/lib/counted-findings";
 import { SEV, type Severity } from "@devdigest/ui";
 import { CommentThreadView } from "../CommentThreadView";
@@ -21,6 +21,7 @@ export function CodeLine({
   commenting,
   findings,
   lineFindings = [],
+  highlight = false,
 }: {
   ln: Line;
   path: string;
@@ -29,10 +30,18 @@ export function CodeLine({
   findings?: DiffFindingsApi;
   /** Counted findings anchored to this line. */
   lineFindings?: FindingRecord[];
+  /** The focused line of a deep link: tinted, and scrolled to when it turns on. */
+  highlight?: boolean;
 }) {
   const t = useTranslations("shell");
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
+  const rowRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    // `?.` — jsdom and old engines have no scrollIntoView.
+    if (highlight) rowRef.current?.scrollIntoView?.({ block: "center" });
+  }, [highlight]);
 
   if (ln.kind === "hunk") {
     return (
@@ -47,20 +56,18 @@ export function CodeLine({
   const showFindings = !!findings && findings.show && lineFindings.length > 0;
   const topSeverity = showFindings ? highestSeverity(lineFindings) : null;
   const showAdd = hover && !!target && !composing;
+  const rowStyle = topSeverity
+    ? findingRowFor(ln.kind, SEV[topSeverity as Severity]?.c ?? "var(--text-muted)")
+    : lineRowFor(ln.kind);
 
   return (
     <div
+      ref={rowRef}
       style={cs.rowWrap}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div
-        style={
-          topSeverity
-            ? findingRowFor(ln.kind, SEV[topSeverity as Severity]?.c ?? "var(--text-muted)")
-            : lineRowFor(ln.kind)
-        }
-      >
+      <div style={highlight ? highlightRowFor(rowStyle) : rowStyle}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
