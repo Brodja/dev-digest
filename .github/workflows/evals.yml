@@ -1,0 +1,178 @@
+# Harness evals — skills, subagents and the live workflow, on OpenRouter.
+#
+#   changes  — evals/scripts/ci-detect.mjs maps the changed files onto eval suites.
+#   skills   — content tier, one matrix entry per changed skill with evals. Blocks the PR.
+#   agents   — tool tier, one matrix entry per changed agent with evals. Blocks the PR.
+#   workflow — live harness (dispatch, skill activation, CLAUDE.md → AGENTS.md routing).
+#              Informational, never blocks.
+#
+# Manual runs (workflow_dispatch) treat every tracked harness file as changed, so all suites run.
+#
+# Backends (evals/README.md "Runners"): skills run content-only through src/runtime/run-openrouter.ts
+# (DeepSeek works natively there); agents and workflow drive the Agent SDK against OpenRouter's
+# Anthropic-compatible endpoint (EVAL_BACKEND=openrouter sets ANTHROPIC_BASE_URL in
+# src/runtime/env.ts), which needs no LiteLLM proxy as long as the model is an Anthropic one.
+#
+# Security: read-only token; OPENROUTER_API_KEY only on the steps that call a model (not on
+# checkout/install); model jobs never run for fork PRs; matrix names reach the shell through env.
+name: evals
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - 'CLAUDE.md'
+      - '**/AGENTS.md'
+      - '**/INSIGHTS.md'
+      - 'evals/**'
+      - '.github/workflows/evals.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      run_workflow: ${{ steps.detect.outputs.run_workflow }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            CHANGED_FILES="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          else
+            CHANGED_FILES="$(git ls-files .claude CLAUDE.md evals '*AGENTS.md' '*INSIGHTS.md')"
+          fi
+          export CHANGED_FILES
+          node evals/scripts/ci-detect.mjs
+
+  skills:
+    needs: changes
+    # Same-repo PRs and manual runs only: a fork PR gets no secrets and must not run model jobs.
+    if: >-
+      needs.changes.outputs.skills != '[]' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.skills) }}
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: deepseek/deepseek-chat
+      EVAL_JUDGE_MODEL: deepseek/deepseek-chat
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: vitest run skills/${{ matrix.name }}
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NAME: ${{ matrix.name }}
+        run: pnpm exec vitest run "skills/$NAME"
+
+  agents:
+    needs: changes
+    if: >-
+      needs.changes.outputs.agents != '[]' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.agents) }}
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: anthropic/claude-haiku-4.5
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: vitest run agents/${{ matrix.name }}
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NAME: ${{ matrix.name }}
+        run: pnpm exec vitest run "agents/$NAME"
+
+  workflow:
+    needs: changes
+    if: >-
+      needs.changes.outputs.run_workflow == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Live-harness signal only: a red run here is a warning, not a merge gate.
+    continue-on-error: true
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: anthropic/claude-haiku-4.5
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: vitest run workflow
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm exec vitest run workflow
