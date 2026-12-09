@@ -97,6 +97,9 @@ over it.
 11. **`// Covers:` header.** Every test file starts with a `// Covers:` comment block that lists the
     behaviours the file checks, one per line, before any import — so a reader sees what is tested
     without reading the tests.
+12. **Restore global state in `afterEach`.** Fake timers or a pinned clock (`vi.useRealTimers()`),
+    spies, stubbed env/globals: undo them in `afterEach`, not in the test body — a failing assertion
+    skips the rest of the body and leaks the state into the next test.
 
 ## Where tests go
 
