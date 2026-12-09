@@ -12,6 +12,9 @@ import { DIM, RESET } from "./ansi.js";
 
 const EVALS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+// On Windows pnpm is a .cmd shim: spawning it without a shell fails with ENOENT (and Node refuses
+// .cmd without shell since the CVE-2024-27980 fix). Args here are plain paths/flags, so a shell is safe.
+const SHELL = process.platform === "win32";
 
 /** How many test cases the pattern matches, via `vitest list` (no model calls). null on error. */
 export function countTests(vitestArgs: string[]): number | null {
@@ -20,6 +23,7 @@ export function countTests(vitestArgs: string[]): number | null {
       cwd: EVALS_DIR,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      shell: SHELL,
     });
     const n = out.split("\n").filter((l) => l.includes(" > ")).length;
     return n || null;
@@ -37,6 +41,7 @@ export function runVitestOnce(label: string, vitestArgs: string[], extraEnv: Rec
       cwd: EVALS_DIR,
       env: { ...process.env, EVAL_QUIET: "1", ...extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
+      shell: SHELL,
     });
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
