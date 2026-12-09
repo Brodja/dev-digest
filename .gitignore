@@ -29,3 +29,6 @@ test-results/
 
 # /run-plan state: baseline, logs, snapshots, summary (local, per run)
 .run-plan/
+
+# Skill Creator eval runs (local, per iteration)
+.claude/skills/*-workspace/

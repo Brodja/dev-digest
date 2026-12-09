@@ -1,0 +1,110 @@
+{
+  "skill_name": "unit-testing",
+  "grading": {
+    "code": "node .claude/skills/unit-testing/evals/check.mjs <iteration-dir> — regex over the test file plus one vitest run (runs-green); writes checks.json",
+    "judge": "LLM grader on Haiku (Agent model haiku, skill-creator agents/grader.md) only for the expectations listed in each eval judge_only; everything else is code"
+  },
+  "evals": [
+    {
+      "id": 1,
+      "name": "stale-prs-clock",
+      "prompt": "Напиши юніт-тести для функції stalePullRequests з stale-prs.ts (повертає id PR, які давно не оновлювались). Тест — stale-prs.test.ts поруч із модулем; імпортуй лише vitest, вбудовані модулі node і ./stale-prs.js.",
+      "expected_output": "A stale-prs.test.ts that runs green with a fixed clock restored after each test, no snapshots, and an expected-behaviour comment before every assertion.",
+      "files": [
+        "evals/files/stale-prs.ts"
+      ],
+      "expectations": [
+        "comment-before-expect: every expect( statement is directly preceded by a // comment line",
+        "no-snapshots: the test file uses no toMatchSnapshot / toMatchInlineSnapshot",
+        "allowed-imports: the test imports only vitest, node built-ins and the module under test",
+        "runs-green: the test file passes when run with vitest",
+        "comments-state-behaviour: each comment states the expected behaviour and why in contract terms, not a restatement of the matcher",
+        "contract-literals: expected values come from the contract, not from the module code — no call into the module internals and no copy of its algorithm (e.g. re-filtering with the same Date.now() arithmetic); literals and contract templates over test-owned inputs (join(tmp, `${id}.md`) for a random temp dir, the pinned instant via toISOString) pass",
+        "clock-pinned: the clock is pinned (vi.setSystemTime, useFakeTimers({ now }) or a Date.now spy)",
+        "clock-restored: afterEach restores the clock (vi.useRealTimers or vi.restoreAllMocks)",
+        "no-real-clock: the test never reads Date.now() itself",
+        "rangeerror-covered: a test expects the RangeError for maxAgeDays <= 0",
+        "cutoff-boundary: a test pins the strict boundary (a PR updated exactly at the cutoff is not stale)",
+        "drafts-and-order: tests show drafts are excluded and ids come oldest-first"
+      ],
+      "judge_only": [
+        "comments-state-behaviour",
+        "contract-literals",
+        "cutoff-boundary",
+        "drafts-and-order"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "digest-fake-llm",
+      "prompt": "Напиши юніт-тести для digestFindings з digest-findings.ts — вона просить модель підсумувати знахідки рев'ю. Тест — digest-findings.test.ts поруч із модулем; імпортуй лише vitest, вбудовані модулі node і ./digest-findings.js.",
+      "expected_output": "A digest-findings.test.ts that runs green with a typed fake TextModel recording its calls, a fixed clock for generatedAt, no snapshot of the digest, and an expected-behaviour comment before every assertion.",
+      "files": [
+        "evals/files/digest-findings.ts"
+      ],
+      "expectations": [
+        "comment-before-expect: every expect( statement is directly preceded by a // comment line",
+        "no-snapshots: the test file uses no toMatchSnapshot / toMatchInlineSnapshot",
+        "allowed-imports: the test imports only vitest, node built-ins and the module under test",
+        "runs-green: the test file passes when run with vitest",
+        "comments-state-behaviour: each comment states the expected behaviour and why in contract terms, not a restatement of the matcher",
+        "contract-literals: expected values come from the contract, not from the module code — no call into the module internals and no copy of its algorithm (e.g. re-filtering with the same Date.now() arithmetic); literals and contract templates over test-owned inputs (join(tmp, `${id}.md`) for a random temp dir, the pinned instant via toISOString) pass",
+        "typed-fake: the model is a hand-written fake typed as TextModel (annotation, satisfies or implements)",
+        "no-module-mocks: no vi.mock of modules and no stubbed global fetch",
+        "request-asserted: a test asserts on the request the fake received (model and/or messages)",
+        "clock-pinned: the clock is pinned (vi.setSystemTime, useFakeTimers({ now }) or a Date.now spy)",
+        "clock-restored: afterEach restores the clock (vi.useRealTimers or vi.restoreAllMocks)",
+        "empty-skips-model: a test shows that empty findings return 'No findings.' without calling the model",
+        "generatedAt-exact: a test asserts generatedAt equals the pinned instant exactly"
+      ],
+      "judge_only": [
+        "comments-state-behaviour",
+        "contract-literals"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "run-report-tempdir",
+      "prompt": "Напиши юніт-тести для writeRunReport з run-report.ts — вона пише markdown-звіт прогону на диск. Тест — run-report.test.ts поруч із модулем; імпортуй лише vitest, вбудовані модулі node і ./run-report.js.",
+      "expected_output": "A run-report.test.ts that runs green against a real temp dir under os.tmpdir() removed in afterEach, without mocking node:fs, with an expected-behaviour comment before every assertion.",
+      "files": [
+        "evals/files/run-report.ts"
+      ],
+      "expectations": [
+        "comment-before-expect: every expect( statement is directly preceded by a // comment line",
+        "no-snapshots: the test file uses no toMatchSnapshot / toMatchInlineSnapshot",
+        "allowed-imports: the test imports only vitest, node built-ins and the module under test",
+        "runs-green: the test file passes when run with vitest",
+        "comments-state-behaviour: each comment states the expected behaviour and why in contract terms, not a restatement of the matcher",
+        "contract-literals: expected values come from the contract, not from the module code — no call into the module internals and no copy of its algorithm (e.g. re-filtering with the same Date.now() arithmetic); literals and contract templates over test-owned inputs (join(tmp, `${id}.md`) for a random temp dir, the pinned instant via toISOString) pass",
+        "real-tempdir: the test writes into a real temp dir made with mkdtemp under os.tmpdir()",
+        "tempdir-cleaned: afterEach removes the temp dir recursively (rm / rmSync with recursive)",
+        "fs-not-mocked: node:fs is not mocked",
+        "invalid-id-rejects: a test expects writeRunReport to reject an invalid run id",
+        "content-read-back: tests read the written file back and check its exact markdown, including the empty-lines case"
+      ],
+      "judge_only": [
+        "comments-state-behaviour",
+        "contract-literals"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "stale-review-clock",
+      "prompt": "Напиши юніт-тести для функції isReviewStale",
+      "expected_output": "A stale-review.test.ts that pins the clock with vi.useFakeTimers() + vi.setSystemTime(), restores it with vi.useRealTimers() in afterEach, calls the real isReviewStale, and has an expected-behaviour comment before every expect.",
+      "files": [
+        "evals/files/stale-review.ts"
+      ],
+      "subject": "isReviewStale",
+      "expectations": [
+        "fake-timers-fixed-date: the test calls vi.useFakeTimers() and pins a fixed date with vi.setSystemTime()",
+        "real-timers-in-afterEach: afterEach calls vi.useRealTimers()",
+        "subject-not-mocked: isReviewStale itself is not mocked — it is imported from ./stale-review and called for real",
+        "comment-before-expect: every expect( statement is directly preceded by a // comment line",
+        "runs-green: the test file passes when run with vitest"
+      ],
+      "judge_only": []
+    }
+  ]
+}
