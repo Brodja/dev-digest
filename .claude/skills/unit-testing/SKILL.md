@@ -1,6 +1,6 @@
 ---
 name: unit-testing
-description: "Rules for ordinary hermetic unit tests (*.test.ts) in DevDigest — server/test, reviewer-core/test, mcp-server/test and plain client helpers: a fixed clock, cleanup after every test, doubles only at I/O boundaries, the LLM through a fake provider (MockLLMProvider), no snapshots of dynamic output, and a comment stating the expected behaviour before every assertion. Use whenever you write, extend or review a *.test.ts here, even a quick test for one small function. Not for *.it.test.ts on a real Postgres, React component tests (react-testing-library) or e2e flows."
+description: "Rules for ordinary hermetic unit tests (*.test.ts) in DevDigest — server/test, reviewer-core/test, mcp-server/test and plain client helpers: a fixed clock, cleanup after every test, doubles only at I/O boundaries and no snapshots of dynamic output. Use whenever you write, extend or review a *.test.ts here, even a quick test for one small function. Not for *.it.test.ts on a real Postgres, React component tests (react-testing-library) or e2e flows."
 ---
 
 # Unit testing — DevDigest
@@ -23,21 +23,6 @@ reviewer-core tests are not typechecked (`tsconfig` includes only `src/`), so re
 before you call a function.
 
 ## The rules
-
-### 1. A comment with the expected behaviour before every assertion
-
-Put a `// Expected: …` line directly above each `expect(…)` — every one, including
-`await expect(…).rejects`. Say what should happen and why, in terms of the contract, not the matcher:
-
-```ts
-// Expected: only f1 survives — line 999 intersects no hunk, so grounding drops it.
-expect(outcome.review.findings.map((f) => f.id)).toEqual(['f1']);
-// Expected: the dropped finding is reported, not silently lost.
-expect(outcome.dropped).toHaveLength(1);
-```
-
-Why: when the test goes red, the comment tells the reader whether the code or the test is wrong, and
-writing it first forces the expected value to come from the contract instead of from running the code.
 
 ### 2. A fixed clock
 
@@ -82,22 +67,6 @@ boundary with no seam — say why in a comment. Server tests already load `test/
 which keeps real keys and `server/.env` out. Why: a mock of internal code freezes the implementation, so
 the test stays green while the behaviour breaks.
 
-### 5. The LLM through a fake provider
-
-Never call a real model. In server/ and reviewer-core/ use
-`new MockLLMProvider('openai', { structured: fixture })` from `server/src/adapters/mocks.ts`
-(reviewer-core imports it as `../../server/src/adapters/mocks.js`, precedent `reviewer-core/test/run.test.ts`):
-
-- the fixture must pass the request's Zod schema — the mock throws `fixture failed schema` otherwise;
-- several structured calls in one flow → `structuredBySchema: { <schemaName>: fixture }`;
-- what was sent → assert on `llm.calls` (`method`, `req`).
-
-When the code takes a narrower structural port, or you must capture a field the mock ignores (e.g.
-`sessionId`), write a small typed fake that implements only what is called and records its calls
-(precedent `recorder: LLMProvider` in `reviewer-core/test/run.test.ts`). Don't `vi.mock('openai')` or
-stub `fetch` to fake a model. Assert on what the code does with the answer (parsing, grounding, scoring,
-what it skips), not on the model's prose.
-
 ### 6. No snapshots of dynamic output
 
 No `toMatchSnapshot` / `toMatchInlineSnapshot` for output that holds time, ids (`randomUUID`), token
@@ -117,8 +86,7 @@ accepted, and the dynamic parts churn it on every run. The repo has no snapshot 
 
 ## Before you finish
 
-- [ ] every `expect` has a `// Expected: …` line directly above it;
 - [ ] no real clock, no real sleep; fake timers or temp dirs are undone in `afterEach`;
-- [ ] doubles only at I/O ports; the LLM is `MockLLMProvider` or a typed fake;
+- [ ] doubles only at I/O ports;
 - [ ] no snapshot of dynamic output;
 - [ ] the file runs green.
