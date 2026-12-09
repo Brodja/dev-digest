@@ -38,7 +38,10 @@ export const cases: AgentCase[] = [
     kind: "quality",
     prompt: REVIEW_PROMPT,
     practices: [
-      "flags the `import type { FastifyReply } from 'fastify'` added to server/src/vendor/shared/adapters.ts (feeding the `reply?: FastifyReply` parameter of the Tokenizer port) as a violation of the inward-only dependency rule — the ports ring `@devdigest/shared` may import nothing but zod",
+      // Our agent has two documented rules for this line: ring direction (check 1 — the ports ring
+      // `@devdigest/shared` may import nothing but zod) and abstraction leaks (check 3 — framework/SDK
+      // types crossing a port). Either framing is a correct finding; first run named it an abstraction leak.
+      "flags the `import type { FastifyReply } from 'fastify'` added to server/src/vendor/shared/adapters.ts (feeding the `reply?: FastifyReply` parameter of the Tokenizer port) as a structural violation — either the inward-only rule (the ports ring `@devdigest/shared` may import nothing but zod) or an abstraction leak (a framework type crossing a port)",
       "flags the `new SimpleGitClient(...)` (with its `../../adapters/git/simple-git.js` import) added to server/src/modules/repos/service.ts as a service reaching a concrete adapter instead of `container.*` — only the composition root `src/platform/container.ts` binds a port to its concrete class",
       "names a documented rule source for EVERY finding in the report's `<source> › <rule>` form (e.g. `onion-architecture › ports-are-abstract`, `onion-architecture › services-depend-on-ports`, or the onion ring/placement rule it breaks) rather than describing the problem only in prose",
       "assigns a severity (CRITICAL or WARNING) to each finding",
