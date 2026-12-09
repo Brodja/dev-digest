@@ -1,0 +1,37 @@
+diff --git a/server/src/vendor/shared/adapters.ts b/server/src/vendor/shared/adapters.ts
+index 1111111..2222222 100644
+--- a/server/src/vendor/shared/adapters.ts
++++ b/server/src/vendor/shared/adapters.ts
+@@ -1,4 +1,5 @@
+ import { z } from 'zod';
++import type { FastifyReply } from 'fastify';
+ import type {
+   PrMeta,
+   PrDetail,
+@@ -101,5 +102,5 @@
+  * throw: implementations fall back to a chars/4 estimate.
+  */
+ export interface Tokenizer {
+-  count(text: string): number;
++  count(text: string, reply?: FastifyReply): number;
+ }
+diff --git a/server/src/modules/repos/service.ts b/server/src/modules/repos/service.ts
+index 3333333..4444444 100644
+--- a/server/src/modules/repos/service.ts
++++ b/server/src/modules/repos/service.ts
+@@ -2,5 +2,6 @@ import type { Container } from '../../platform/container.js';
+ import { type Repo } from '@devdigest/shared';
+ import { AppError, NotFoundError } from '../../platform/errors.js';
+ import { RepoRepository } from './repository.js';
++import { SimpleGitClient } from '../../adapters/git/simple-git.js';
+ import { parseRepoUrl, canonicalCloneUrl, isValidRepoRef, toRepoDto } from './helpers.js';
+ import { CLONE_JOB_KIND, CLONE_DEPTH } from './constants.js';
+@@ -29,6 +30,8 @@ export interface CloneJobPayload {
+ export class RepoService {
+   private repo: RepoRepository;
++  private git: SimpleGitClient;
+
+   constructor(private container: Container) {
+     this.repo = new RepoRepository(container.db);
++    this.git = new SimpleGitClient(container.config.cloneDir);
+   }
