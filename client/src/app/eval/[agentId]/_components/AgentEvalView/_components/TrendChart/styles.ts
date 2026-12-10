@@ -1,0 +1,32 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  card: { border: "1px solid var(--border)", borderRadius: 10, padding: "14px 16px", background: "var(--bg-surface)" },
+  head: { display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 6 },
+  title: { flex: 1 },
+  legend: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text-secondary)" },
+  swatch: (bg: string): CSSProperties => ({ width: 12, height: 3, borderRadius: 2, background: bg }),
+  needTwo: { fontSize: 14, color: "var(--text-secondary)" },
+  plot: { position: "relative" },
+  svg: { display: "block", width: "100%", height: "auto" },
+  focusable: { outline: "none" },
+  tooltip: (leftPct: number): CSSProperties => ({
+    position: "absolute",
+    top: 0,
+    left: `${leftPct}%`,
+    transform: "translateX(-50%)",
+    zIndex: 2,
+    minWidth: 180,
+    padding: "8px 10px",
+    borderRadius: 8,
+    border: "1px solid var(--border-strong)",
+    background: "var(--bg-elevated)",
+    color: "var(--text-primary)",
+    fontSize: 12,
+    lineHeight: 1.5,
+    pointerEvents: "none",
+    overflowWrap: "anywhere",
+  }),
+  tipMuted: { color: "var(--text-secondary)" },
+  tipWarn: { color: "var(--warn)", marginTop: 4 },
+} satisfies Record<string, CSSProperties | ((c: never) => CSSProperties)>;

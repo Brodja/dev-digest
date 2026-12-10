@@ -5,11 +5,41 @@ import path from 'node:path';
 
 const splitLines = (text) => String(text ?? '').replace(/\r/g, '').split('\n');
 
-/** Every requirement ID a text cites, in order of first appearance: AC-n, NFR-n, EC-n, C-n, U-n. */
-export function idsIn(text) {
+// A range separator between two IDs of one kind: `...`, `…`, `–`, `—`, optionally inside bold (`**H1**...**H10**`).
+const SEP = String.raw`\s*(?:\.\.\.|…|–|—)\s*`;
+const RANGE_SEP = String.raw`(?:\*\*)?${SEP}(?:\*\*)?`;
+const MAX_RANGE = 500;
+
+/** `prefix` + a…b inclusive; just the two ends when b < a (a reversed range is not expanded) or the span is huge. */
+function span(prefix, a, b) {
+  if (b === undefined || b === a) return [`${prefix}${a}`];
+  if (b < a || b - a > MAX_RANGE) return [`${prefix}${a}`, `${prefix}${b}`];
+  return Array.from({ length: b - a + 1 }, (_, i) => `${prefix}${a + i}`);
+}
+
+/** IDs a regex finds — group 1 the kind prefix, 2 the number, 3 the range end — once each, in order. */
+function expandAll(text, re) {
   const out = [];
-  for (const m of String(text ?? '').matchAll(/\b(AC|NFR|EC|C|U)-\d+\b/g)) if (!out.includes(m[0])) out.push(m[0]);
+  for (const m of String(text ?? '').matchAll(re)) {
+    for (const id of span(m[1], Number(m[2]), m[3] === undefined ? undefined : Number(m[3]))) if (!out.includes(id)) out.push(id);
+  }
   return out;
+}
+
+const ID_RE = new RegExp(String.raw`\b((?:AC|NFR|EC|C|U)-)(\d+)(?:${RANGE_SEP}\1(\d+))?\b`, 'g');
+const H_RE = new RegExp(String.raw`\b(H)(\d+)(?:${RANGE_SEP}H(\d+))?\b`, 'g');
+
+/**
+ * Every requirement ID a text cites, in order of first appearance: AC-n, NFR-n, EC-n, C-n, U-n.
+ * A range of one kind is expanded: `AC-29...AC-45`, `C-8…C-15`, `AC-3–AC-6` → every ID between, inclusive.
+ */
+export function idsIn(text) {
+  return expandAll(text, ID_RE);
+}
+
+/** Every H item a text names, in order, ranges expanded like idsIn: `H1...H10`, `**H11**…**H28**`. */
+export function hsIn(text) {
+  return expandAll(text, H_RE);
 }
 
 const KIND_ORDER = ['AC', 'NFR', 'EC', 'C', 'U'];
@@ -106,19 +136,41 @@ export function parseTasks(sectionLines) {
   return tasks;
 }
 
-/** §10 test-writer items: every `**Hn**` with the text up to the next `**Hm**` on the same line. */
+const H_ITEM_RE = new RegExp(String.raw`\*\*H(\d+)\*\*(?:${SEP}\*\*H(\d+)\*\*)?`, 'g');
+
+/**
+ * §10 test-writer items: every `**Hn**` with the text up to the next `**Hm**` on the same line.
+ * A group `**Hn**...**Hm**` (`...`, `…`, `–`, `—`) becomes the items Hn…Hm, each with the group's text
+ * (`group: true`). When the text has a forward ID range as long as the group (`**H4**...**H20** AC-29...AC-45`),
+ * the IDs go one per item in order (H4 ↔ AC-29 … H20 ↔ AC-45; `paired: true`), plus any ID of the text outside
+ * that range; otherwise every item gets every ID of the text. A reversed group keeps just its two ends.
+ */
 export function parseHandoff(sectionLines) {
   const items = [];
   for (const l of sectionLines) {
-    const ms = [...l.matchAll(/\*\*(H\d+)\*\*/g)];
+    const ms = [...l.matchAll(H_ITEM_RE)];
     ms.forEach((m, k) => {
       const end = k + 1 < ms.length ? ms[k + 1].index : l.length;
       const text = l.slice(m.index, end).replace(/[;,·\s]+$/, '').trim();
-      items.push({ id: m[1], text, ids: idsIn(text) });
+      const ids = idsIn(text);
+      const hs = span('H', Number(m[1]), m[2] === undefined ? undefined : Number(m[2]));
+      if (hs.length === 1) {
+        items.push({ id: hs[0], text, ids });
+        return;
+      }
+      const pair = [...text.matchAll(ID_RE)]
+        .filter((r) => r[3] !== undefined && Number(r[3]) > Number(r[2]))
+        .map((r) => span(r[1], Number(r[2]), Number(r[3])))
+        .find((r) => r.length === hs.length);
+      const rest = pair ? ids.filter((id) => !pair.includes(id)) : ids;
+      hs.forEach((id, i) => items.push({ id, text, ids: pair ? [pair[i], ...rest] : ids, group: true, paired: Boolean(pair) }));
     });
   }
   return items;
 }
+
+/** A §10 item as the test-writer slice shows it: a group's item names itself (and its own ID) before the group text. */
+const handoffLine = (h) => (h.group ? `**${h.id}**${h.paired ? ` ${h.ids[0]}` : ''} (one of: ${h.text})` : h.text);
 
 /** Task IDs a text names, ranges expanded: `T2`, `(T2, T4)`, `T1…T5`, `T1...T5`, `T1–T5`. */
 export function taskRefs(text) {
@@ -133,19 +185,26 @@ export function taskRefs(text) {
 }
 
 /**
- * §12 decisions: the entries under `- **Decisions:**` — its own text when it has any (the template's
- * one-line form) and every bullet indented under it with its continuation lines (the nested form).
+ * The `- **Decisions:**` line of §12, also with a note: `- **Decisions** (the user's answers, 2026-12-10):`
+ * (plan 016) or `- **Decisions (2026-12-10):**`. Group 1 the indent, group 2 the text after the colon.
+ */
+const DECISIONS_HEAD = /^(\s*)- \*\*Decisions?(?:\s*\([^)]*\))?(?::\*\*|\*\*(?:\s*\([^)]*\))?\s*:)\s*(.*)$/;
+
+/**
+ * §12 decisions: the entries under `- **Decisions:**` (or its form with a note, DECISIONS_HEAD) — its own
+ * text when it has any (the template's one-line form) and every bullet indented under it with its
+ * continuation lines (the nested form).
  * Each entry: verbatim text, the tasks it names (ranges expanded) and the H items it names.
  */
 export function parseDecisions(sectionLines) {
   const out = [];
   const add = (lines) => {
     const text = lines.join('\n').trim();
-    if (text) out.push({ text, tasks: taskRefs(text), hs: [...new Set(text.match(/\bH\d+\b/g) ?? [])] });
+    if (text) out.push({ text, tasks: taskRefs(text), hs: hsIn(text) });
   };
   const indent = (l) => l.match(/^\s*/)[0].length;
   for (let i = 0; i < sectionLines.length; i++) {
-    const head = sectionLines[i].match(/^(\s*)- \*\*Decisions?:\*\*\s*(.*)$/);
+    const head = sectionLines[i].match(DECISIONS_HEAD);
     if (!head) continue;
     const base = head[1].length;
     if (head[2].trim()) add([`- ${head[2].trim()}`]);
@@ -295,6 +354,22 @@ export function handoffNotes(sectionLines) {
     .filter(Boolean);
 }
 
+/**
+ * §4 path aliases: `` `AE/` = `client/src/app/agents/[id]/_components/AgentEditor/` `` pairs → Map(alias →
+ * path). The alias is one folder name with its `/`; both sides end in `/`. Plan 016 writes Owns as `AE/…`.
+ */
+export function pathAliases(sectionLines) {
+  const out = new Map();
+  for (const m of sectionLines.join('\n').matchAll(/`([^`\s/]+\/)`\s*=\s*`([^`\s]+\/)`/g)) out.set(normPath(m[1]), normPath(m[2]));
+  return out;
+}
+
+/** An Owns entry with its alias prefix replaced by the aliased path; any other entry unchanged. */
+export function expandAlias(entry, aliases) {
+  for (const [alias, full] of aliases ?? []) if (entry.startsWith(alias)) return full + entry.slice(alias.length);
+  return entry;
+}
+
 /** Parse a Development Plan (format of implementation-planner Step 5). */
 export function parsePlan(text, planPath = '') {
   const lines = splitLines(text);
@@ -307,6 +382,9 @@ export function parsePlan(text, planPath = '') {
   const sec = (n) => sections.get(n)?.lines ?? [];
   const s9 = sec(9).join('\n');
   const handoff = parseHandoff(sec(10));
+  const aliases = pathAliases(sec(4));
+  const tasks = parseTasks(sec(8));
+  for (const t of tasks) t.owns = t.owns.map((o) => expandAlias(o, aliases));
   return {
     nnn,
     title,
@@ -319,7 +397,8 @@ export function parsePlan(text, planPath = '') {
     },
     specStatusAtPlanning: specLine.match(/Spec status at planning:\s*([A-Za-z-]+)/)?.[1] ?? null,
     sections,
-    tasks: parseTasks(sec(8)),
+    pathAliases: aliases,
+    tasks,
     handoff,
     handoffNotes: handoffNotes(sec(10)),
     decisions: parseDecisions(sec(12)),
@@ -492,7 +571,7 @@ export function sliceHandoff(plan, spec, meta = {}, { side = null } = {}) {
     '',
     '## Test-writer items (plan §10, verbatim)',
     ...(plan.handoffNotes ?? []).map((n) => `Note: ${n}`),
-    ...(items.length ? items.map((h) => `- ${h.text}${side && sidesOf.get(h.id).length > 1 ? ' (both sides)' : ''}`) : ['none']),
+    ...(items.length ? items.map((h) => `- ${handoffLine(h)}${side && sidesOf.get(h.id).length > 1 ? ' (both sides)' : ''}`) : ['none']),
     '',
     '## Plan §12 — decisions (verbatim): the user\'s reading of the plan and spec — expected values follow them',
     ...decisionLines(plan.decisions ?? []),

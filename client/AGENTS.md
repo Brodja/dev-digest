@@ -9,7 +9,7 @@ Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (route map)
 
 - `src/app/**/page.tsx` — thin; feature UI lives in colocated `_components/<Name>/`.
 - `src/lib/hooks/*` — every server call (TanStack Query) → `src/lib/api.ts`. Components don't call the API directly.
-- `src/components/` — cross-page pieces (app shell, diff viewer).
+- `src/components/` — cross-page pieces (app shell, diff viewer, eval pieces shared by the Evals tab and `/eval/:agentId`: `EvalCaseModal`, `RunsTable`, `CompareModal`, `RunEvalButton`).
 - `src/vendor/ui/` — design system `@devdigest/ui`; `src/vendor/shared/` — contracts copy.
 - `messages/en/<namespace>.json` — UI strings (next-intl).
 
@@ -24,5 +24,5 @@ Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (route map)
 
 ## Do not touch
 
-- `src/vendor/shared/**` — copy of `server/src/vendor/shared`; change the server copy first, then mirror here.
+- `src/vendor/shared/**` — copy of `server/src/vendor/shared`; change the server copy first, then mirror here. `contracts/eval.ts` must match the server copy byte for byte (`server/test/eval-contract-copy.test.ts`).
 - `.next/` — build output.

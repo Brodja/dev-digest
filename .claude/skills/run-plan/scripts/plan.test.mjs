@@ -6,9 +6,10 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  idsIn, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
+  idsIn, hsIn, parseHandoff, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
   ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
   taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides, splitCommand, notRunnable, extraChecks,
+  pathAliases, expandAlias,
 } from './plan.mjs';
 
 const PLAN_REL = 'docs/plans/006-sample-feature.md';
@@ -25,6 +26,75 @@ describe('idsIn', () => {
   });
   test('does not read C-n inside AC-n, EC-n or a Spec ID, nor U-n inside US-n', () => {
     assert.deepEqual(idsIn('AC-4 EC-2 SPEC-2026-12-04-x US-1'), ['AC-4', 'EC-2']);
+  });
+  test('expands an AC range with ... to every AC between, inclusive (plan 014 preflight)', () => {
+    assert.deepEqual(idsIn('AC-29...AC-33'), ['AC-29', 'AC-30', 'AC-31', 'AC-32', 'AC-33']);
+  });
+  test('expands a C range with … and an AC range with an en or em dash', () => {
+    assert.deepEqual(idsIn('(C-8…C-15 shapes for 015)'), ['C-8', 'C-9', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15']);
+    assert.deepEqual(idsIn('AC-3–AC-6'), ['AC-3', 'AC-4', 'AC-5', 'AC-6']);
+    assert.deepEqual(idsIn('NFR-1 — NFR-3'), ['NFR-1', 'NFR-2', 'NFR-3']);
+  });
+  test('a mixed line: single IDs, ranges, a repeat and a range across kinds that stays two IDs', () => {
+    assert.deepEqual(
+      idsIn('NFR-2, C-1...C-3, AC-2 · AC-1...AC-3 · AC-9...C-10 · C-2'),
+      ['NFR-2', 'C-1', 'C-2', 'C-3', 'AC-2', 'AC-1', 'AC-3', 'AC-9', 'C-10'],
+    );
+  });
+  test('a reversed range is not expanded: just its two ends', () => {
+    assert.deepEqual(idsIn('AC-6...AC-3'), ['AC-6', 'AC-3']);
+  });
+});
+
+describe('hsIn and §12 H items', () => {
+  test('expands H1...H10 and a bold **H11**…**H13** range', () => {
+    assert.deepEqual(hsIn('H1...H4 · **H11**…**H13** · H20'), ['H1', 'H2', 'H3', 'H4', 'H11', 'H12', 'H13', 'H20']);
+  });
+  test('a reversed H range is not expanded', () => {
+    assert.deepEqual(hsIn('H9...H7'), ['H9', 'H7']);
+  });
+  test('a §12 decision that names an H range carries every H item of it', () => {
+    const d = parseDecisions(['- **Decisions:** 2026-12-10 — Q: names → A: "≤ 80" → T3, H13...H15']);
+    assert.deepEqual([d[0].tasks, d[0].hs], [['T3'], ['H13', 'H14', 'H15']]);
+  });
+});
+
+describe('grouped §10 items **Hn**...**Hm** (plans 014, 015)', () => {
+  test('a group with an ID range of its length: one item per H, IDs paired in order, other IDs shared', () => {
+    const line = '  - **H4**...**H6** AC-29...AC-31 · int, one each. **H27**…**H29** C-8...C-10 · int, field by field (NFR-2).';
+    const hs = parseHandoff([line]);
+    // Expected: six separate items, H4–H6 paired with AC-29–AC-31, H27–H29 with C-8–C-10 plus the shared NFR-2.
+    assert.deepEqual(hs.map((h) => [h.id, h.ids]), [
+      ['H4', ['AC-29']], ['H5', ['AC-30']], ['H6', ['AC-31']],
+      ['H27', ['C-8', 'NFR-2']], ['H28', ['C-9', 'NFR-2']], ['H29', ['C-10', 'NFR-2']],
+    ]);
+    // Expected: each item of a group keeps the group's own text, not the next group's.
+    assert.deepEqual([...new Set(hs.slice(0, 3).map((h) => h.text))], ['**H4**...**H6** AC-29...AC-31 · int, one each.']);
+    assert.ok(hs.every((h) => h.group && h.paired));
+  });
+  test('a group whose ID list does not match its length: every item gets every ID of the text', () => {
+    const hs = parseHandoff([
+      '- **H32**–**H35**: C-1, C-2, C-3, C-16 · int, field by field.',
+      '- **H1**...**H3** AC-1...AC-5 · unit.',
+    ]);
+    // Expected: H32–H35 each carry the whole comma list; H1–H3 each carry the whole AC-1…AC-5 range (5 ≠ 3).
+    assert.deepEqual(hs.map((h) => h.id), ['H32', 'H33', 'H34', 'H35', 'H1', 'H2', 'H3']);
+    assert.ok(hs.slice(0, 4).every((h) => h.ids.join() === 'C-1,C-2,C-3,C-16' && !h.paired));
+    assert.ok(hs.slice(4).every((h) => h.ids.join() === 'AC-1,AC-2,AC-3,AC-4,AC-5' && !h.paired));
+  });
+  test('an ordinary line: single **Hn** items as before, no group; a reversed group keeps its two ends', () => {
+    const hs = parseHandoff(['- **H29** NFR-1 (part) · int: 0 calls. **H30** NFR-2 · unit, **H31** NFR-3 · check (§9).']);
+    // Expected: three plain items, each with its own text and IDs.
+    assert.deepEqual(hs.map((h) => [h.id, h.ids, Boolean(h.group)]), [['H29', ['NFR-1'], false], ['H30', ['NFR-2'], false], ['H31', ['NFR-3'], false]]);
+    assert.equal(hs[1].text, '**H30** NFR-2 · unit');
+    // Expected: H9...H7 is not expanded — just H9 and H7.
+    assert.deepEqual(parseHandoff(['- **H9**...**H7** AC-1 · unit']).map((h) => h.id), ['H9', 'H7']);
+  });
+  test('the handoff slice lists each item of a group on its own line, with its paired ID', () => {
+    const out = sliceHandoff({ ...plan(), handoff: parseHandoff(['- **H1**...**H2** AC-1...AC-2 · unit, one each.']) }, spec(), { planPath: PLAN_REL, specPath: SPEC_REL });
+    // Expected: two lines, H1 ↔ AC-1 and H2 ↔ AC-2, each naming the group it comes from.
+    assert.match(out, /^- \*\*H1\*\* AC-1 \(one of: \*\*H1\*\*\.\.\.\*\*H2\*\* AC-1\.\.\.AC-2 · unit, one each\.\)$/m);
+    assert.match(out, /^- \*\*H2\*\* AC-2 \(one of: /m);
   });
 });
 
@@ -67,6 +137,36 @@ describe('parsePlan', () => {
     assert.equal(runsIntegration("`pnpm -C server exec vitest run --exclude '**/*.it.test.ts'`"), false);
     assert.equal(runsIntegration('`pnpm -C server exec vitest run .it.test` (Docker)'), true);
     assert.equal(runsIntegration('`pnpm -C server test`'), true);
+  });
+});
+
+describe('§4 path aliases in Owns (run 016: 14 false untraced files)', () => {
+  const AE = 'client/src/app/agents/[id]/_components/AgentEditor/';
+  test('pathAliases reads `X/` = `full/path/` pairs; expandAlias replaces only a leading alias', () => {
+    const a = pathAliases(['`AE/` = `client/src/app/agents/[id]/_components/AgentEditor/`; `UI/` = `client/src/vendor/ui/`.']);
+    // Expected: both pairs, alias → full folder path.
+    assert.deepEqual([...a], [['AE/', AE], ['UI/', 'client/src/vendor/ui/']]);
+    // Expected: a leading alias is expanded; a path that only contains it, or has none, stays as it is.
+    assert.equal(expandAlias('AE/_components/EvalsTab/', a), `${AE}_components/EvalsTab/`);
+    assert.equal(expandAlias('client/AE/x.ts', a), 'client/AE/x.ts');
+    assert.equal(expandAlias('EvalsTab.tsx', a), 'EvalsTab.tsx');
+  });
+  test('parsePlan expands §4 aliases in Owns, so a changed file under an alias is traced', () => {
+    const text = planText
+      .replace('## 6. Contracts & data', '## 4. Context\n`SA/` = `client/src/app/samples/`.\n\n## 6. Contracts & data')
+      .replace('- **Owns:** `client/src/app/samples/**`', '- **Owns:** `SA/**`');
+    const p = parsePlan(text, PLAN_REL);
+    // Expected: T3 owns the full path again, and its changed page is not untraced.
+    assert.deepEqual(p.tasks[2].owns, ['client/src/app/samples/**']);
+    assert.deepEqual(untraced(['client/src/app/samples/page.tsx'], p.tasks), []);
+  });
+  test('an alias written outside §4 is not read', () => {
+    const text = planText
+      .replace('## 6. Contracts & data', '## 6. Contracts & data\n`SA/` = `client/src/app/samples/`.')
+      .replace('- **Owns:** `client/src/app/samples/**`', '- **Owns:** `SA/**`');
+    // Expected: no §4 → no aliases; the Owns entry stays `SA/**` and the page is untraced.
+    assert.deepEqual(parsePlan(text, PLAN_REL).tasks[2].owns, ['SA/**']);
+    assert.deepEqual(untraced(['client/src/app/samples/page.tsx'], parsePlan(text, PLAN_REL).tasks), ['client/src/app/samples/page.tsx']);
   });
 });
 
@@ -147,6 +247,22 @@ describe('§12 decisions in the slices (retro 006, B1)', () => {
   test('one-line template form', () => {
     const d = parseDecisions(['- **Decisions:** 2026-12-04 — Q: x → A: "y" → T2', '- **Back to spec-creator:** none']);
     assert.deepEqual(d.map((e) => e.tasks), [['T2']]);
+  });
+  test('a Decisions line with a note, as plan 016 writes it: the nested bullets are read (run 016 got 0)', () => {
+    const d = parseDecisions([
+      "- **Decisions** (the user's answers, 2026-12-10):",
+      '  - Q1 = A: single-agent, as 014/015 -> T1...T3 in order.',
+      '  - Q3 = A: the CASES PASSED card has no delta -> T6.',
+      '  - Planner readings (accepted with the plan):',
+      '    - no new route or contract field;',
+      '- **Back to spec-creator:** none',
+    ]);
+    // Expected: three entries — Q1, Q3 and the planner readings with their sub-bullet; the sibling field is not one.
+    assert.deepEqual(d.map((e) => e.tasks), [['T1', 'T2', 'T3'], ['T6'], []]);
+    assert.match(d[2].text, /Planner readings[\s\S]*no new route/);
+    // Expected: the note may also sit inside the bold, and the one-line form keeps its text.
+    assert.deepEqual(parseDecisions(['- **Decisions (2026-12-10):** Q: x → T2']).map((e) => e.text), ['- Q: x → T2']);
+    assert.deepEqual(parseDecisions(['- **Decisions** (note): Q: x → T4']).map((e) => e.tasks), [['T4']]);
   });
   test('decisionsFor: those naming one of the tasks, plus those naming no task and no H item', () => {
     const d = [...plan().decisions, { text: 'general', tasks: [], hs: [] }, { text: 'tests only', tasks: [], hs: ['H1'] }];
