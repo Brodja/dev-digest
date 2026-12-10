@@ -6,7 +6,8 @@ import path from 'node:path';
 const splitLines = (text) => String(text ?? '').replace(/\r/g, '').split('\n');
 
 // A range separator between two IDs of one kind: `...`, `…`, `–`, `—`, optionally inside bold (`**H1**...**H10**`).
-const RANGE_SEP = String.raw`(?:\*\*)?\s*(?:\.\.\.|…|–|—)\s*(?:\*\*)?`;
+const SEP = String.raw`\s*(?:\.\.\.|…|–|—)\s*`;
+const RANGE_SEP = String.raw`(?:\*\*)?${SEP}(?:\*\*)?`;
 const MAX_RANGE = 500;
 
 /** `prefix` + a…b inclusive; just the two ends when b < a (a reversed range is not expanded) or the span is huge. */
@@ -135,19 +136,41 @@ export function parseTasks(sectionLines) {
   return tasks;
 }
 
-/** §10 test-writer items: every `**Hn**` with the text up to the next `**Hm**` on the same line. */
+const H_ITEM_RE = new RegExp(String.raw`\*\*H(\d+)\*\*(?:${SEP}\*\*H(\d+)\*\*)?`, 'g');
+
+/**
+ * §10 test-writer items: every `**Hn**` with the text up to the next `**Hm**` on the same line.
+ * A group `**Hn**...**Hm**` (`...`, `…`, `–`, `—`) becomes the items Hn…Hm, each with the group's text
+ * (`group: true`). When the text has a forward ID range as long as the group (`**H4**...**H20** AC-29...AC-45`),
+ * the IDs go one per item in order (H4 ↔ AC-29 … H20 ↔ AC-45; `paired: true`), plus any ID of the text outside
+ * that range; otherwise every item gets every ID of the text. A reversed group keeps just its two ends.
+ */
 export function parseHandoff(sectionLines) {
   const items = [];
   for (const l of sectionLines) {
-    const ms = [...l.matchAll(/\*\*(H\d+)\*\*/g)];
+    const ms = [...l.matchAll(H_ITEM_RE)];
     ms.forEach((m, k) => {
       const end = k + 1 < ms.length ? ms[k + 1].index : l.length;
       const text = l.slice(m.index, end).replace(/[;,·\s]+$/, '').trim();
-      items.push({ id: m[1], text, ids: idsIn(text) });
+      const ids = idsIn(text);
+      const hs = span('H', Number(m[1]), m[2] === undefined ? undefined : Number(m[2]));
+      if (hs.length === 1) {
+        items.push({ id: hs[0], text, ids });
+        return;
+      }
+      const pair = [...text.matchAll(ID_RE)]
+        .filter((r) => r[3] !== undefined && Number(r[3]) > Number(r[2]))
+        .map((r) => span(r[1], Number(r[2]), Number(r[3])))
+        .find((r) => r.length === hs.length);
+      const rest = pair ? ids.filter((id) => !pair.includes(id)) : ids;
+      hs.forEach((id, i) => items.push({ id, text, ids: pair ? [pair[i], ...rest] : ids, group: true, paired: Boolean(pair) }));
     });
   }
   return items;
 }
+
+/** A §10 item as the test-writer slice shows it: a group's item names itself (and its own ID) before the group text. */
+const handoffLine = (h) => (h.group ? `**${h.id}**${h.paired ? ` ${h.ids[0]}` : ''} (one of: ${h.text})` : h.text);
 
 /** Task IDs a text names, ranges expanded: `T2`, `(T2, T4)`, `T1…T5`, `T1...T5`, `T1–T5`. */
 export function taskRefs(text) {
@@ -521,7 +544,7 @@ export function sliceHandoff(plan, spec, meta = {}, { side = null } = {}) {
     '',
     '## Test-writer items (plan §10, verbatim)',
     ...(plan.handoffNotes ?? []).map((n) => `Note: ${n}`),
-    ...(items.length ? items.map((h) => `- ${h.text}${side && sidesOf.get(h.id).length > 1 ? ' (both sides)' : ''}`) : ['none']),
+    ...(items.length ? items.map((h) => `- ${handoffLine(h)}${side && sidesOf.get(h.id).length > 1 ? ' (both sides)' : ''}`) : ['none']),
     '',
     '## Plan §12 — decisions (verbatim): the user\'s reading of the plan and spec — expected values follow them',
     ...decisionLines(plan.decisions ?? []),

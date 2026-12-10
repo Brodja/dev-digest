@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  idsIn, hsIn, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
+  idsIn, hsIn, parseHandoff, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
   ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
   taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides, splitCommand, notRunnable, extraChecks,
 } from './plan.mjs';
@@ -55,6 +55,45 @@ describe('hsIn and §12 H items', () => {
   test('a §12 decision that names an H range carries every H item of it', () => {
     const d = parseDecisions(['- **Decisions:** 2026-12-10 — Q: names → A: "≤ 80" → T3, H13...H15']);
     assert.deepEqual([d[0].tasks, d[0].hs], [['T3'], ['H13', 'H14', 'H15']]);
+  });
+});
+
+describe('grouped §10 items **Hn**...**Hm** (plans 014, 015)', () => {
+  test('a group with an ID range of its length: one item per H, IDs paired in order, other IDs shared', () => {
+    const line = '  - **H4**...**H6** AC-29...AC-31 · int, one each. **H27**…**H29** C-8...C-10 · int, field by field (NFR-2).';
+    const hs = parseHandoff([line]);
+    // Expected: six separate items, H4–H6 paired with AC-29–AC-31, H27–H29 with C-8–C-10 plus the shared NFR-2.
+    assert.deepEqual(hs.map((h) => [h.id, h.ids]), [
+      ['H4', ['AC-29']], ['H5', ['AC-30']], ['H6', ['AC-31']],
+      ['H27', ['C-8', 'NFR-2']], ['H28', ['C-9', 'NFR-2']], ['H29', ['C-10', 'NFR-2']],
+    ]);
+    // Expected: each item of a group keeps the group's own text, not the next group's.
+    assert.deepEqual([...new Set(hs.slice(0, 3).map((h) => h.text))], ['**H4**...**H6** AC-29...AC-31 · int, one each.']);
+    assert.ok(hs.every((h) => h.group && h.paired));
+  });
+  test('a group whose ID list does not match its length: every item gets every ID of the text', () => {
+    const hs = parseHandoff([
+      '- **H32**–**H35**: C-1, C-2, C-3, C-16 · int, field by field.',
+      '- **H1**...**H3** AC-1...AC-5 · unit.',
+    ]);
+    // Expected: H32–H35 each carry the whole comma list; H1–H3 each carry the whole AC-1…AC-5 range (5 ≠ 3).
+    assert.deepEqual(hs.map((h) => h.id), ['H32', 'H33', 'H34', 'H35', 'H1', 'H2', 'H3']);
+    assert.ok(hs.slice(0, 4).every((h) => h.ids.join() === 'C-1,C-2,C-3,C-16' && !h.paired));
+    assert.ok(hs.slice(4).every((h) => h.ids.join() === 'AC-1,AC-2,AC-3,AC-4,AC-5' && !h.paired));
+  });
+  test('an ordinary line: single **Hn** items as before, no group; a reversed group keeps its two ends', () => {
+    const hs = parseHandoff(['- **H29** NFR-1 (part) · int: 0 calls. **H30** NFR-2 · unit, **H31** NFR-3 · check (§9).']);
+    // Expected: three plain items, each with its own text and IDs.
+    assert.deepEqual(hs.map((h) => [h.id, h.ids, Boolean(h.group)]), [['H29', ['NFR-1'], false], ['H30', ['NFR-2'], false], ['H31', ['NFR-3'], false]]);
+    assert.equal(hs[1].text, '**H30** NFR-2 · unit');
+    // Expected: H9...H7 is not expanded — just H9 and H7.
+    assert.deepEqual(parseHandoff(['- **H9**...**H7** AC-1 · unit']).map((h) => h.id), ['H9', 'H7']);
+  });
+  test('the handoff slice lists each item of a group on its own line, with its paired ID', () => {
+    const out = sliceHandoff({ ...plan(), handoff: parseHandoff(['- **H1**...**H2** AC-1...AC-2 · unit, one each.']) }, spec(), { planPath: PLAN_REL, specPath: SPEC_REL });
+    // Expected: two lines, H1 ↔ AC-1 and H2 ↔ AC-2, each naming the group it comes from.
+    assert.match(out, /^- \*\*H1\*\* AC-1 \(one of: \*\*H1\*\*\.\.\.\*\*H2\*\* AC-1\.\.\.AC-2 · unit, one each\.\)$/m);
+    assert.match(out, /^- \*\*H2\*\* AC-2 \(one of: /m);
   });
 });
 
