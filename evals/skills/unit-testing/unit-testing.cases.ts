@@ -15,6 +15,9 @@ const fx = fixtureReader(import.meta.url);
  * "runs-green" from evals.json has no counterpart here: nothing is run.
  */
 const VITEST_FILE = ["vitest", "expect("];
+// Threshold 0.9 for both cases: in CI (deepseek) the full skill scored 4/4 and 11/11, the broken one
+// (PR #22, rules 1 and 5 removed) 3/4 and 9/11 — the default 0.6 let the breakage through.
+const THRESHOLD = 0.9;
 const withModule = (task: string, file: string) => `${task}
 
 ${file}:
@@ -33,6 +36,7 @@ export const cases: SkillCase[] = [
       "does not mock isReviewStale itself — it imports it from ./stale-review and calls the real function",
       "every expect(...) has a // comment on the line directly above it that states the expected behaviour",
     ],
+    threshold: THRESHOLD,
   },
   {
     name: "digest-fake-llm: typed fake model, pinned clock, no snapshot of the digest",
@@ -57,5 +61,6 @@ export const cases: SkillCase[] = [
       "vi.useRealTimers() is called inside an afterEach hook",
       "expected values come from the contract, not from the module code — no call into the module internals and no copy of its algorithm; literals and contract templates over test-owned inputs (the pinned instant via toISOString) pass",
     ],
+    threshold: THRESHOLD,
   },
 ];
