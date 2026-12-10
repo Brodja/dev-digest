@@ -120,7 +120,7 @@ Limits of the match rule (they apply as stated; no AC removes them):
 #### Cases
 - **AC-11** (US-1) WHEN `GET /findings/:id/eval-case-draft` is called for an accepted finding, the API shall return a draft (C-5) with:
   - `kind` `must_find`;
-  - `input_diff`: the stored patch of the finding's file, all its hunks, and no other file;
+  - `input_diff`: the three header lines `diff --git a/<file> b/<file>`, `--- a/<file>`, `+++ b/<file>` followed by the stored patch of the finding's file, all its hunks, and no other file;
   - `input_meta`: the PR title and description;
   - `expected_output`: one range with the finding's file, start line, end line, severity, category and title;
   - `agent_id`: the agent of the finding's review, or null when the review has no agent or that agent was deleted;
@@ -129,8 +129,8 @@ Limits of the match rule (they apply as stated; no AC removes them):
   *Verify:* integration — accepted finding in a PR with 3 patched files → the draft diff holds only that file's hunks, and every field is as listed. A seeded review with no agent → `agent_id` null.
 - **AC-12** (US-1) WHEN the draft is requested for a dismissed finding, the API shall return the draft of AC-11 with `kind` `must_not_flag`.
   *Verify:* integration — dismissed finding → `must_not_flag`, the other fields as in AC-11.
-- **AC-13** (US-1) The draft's `name` shall be a slug of the finding's file name and lines, prefixed `must-find-` or `no-` by kind (e.g. `must-find-config-ts-12`, `no-ratelimit-ts-52-54`), with a suffix `-2`, `-3`, … when the draft's agent already has a case of that name.
-  *Verify:* unit — accepted finding at `src/config.ts:12` → `must-find-config-ts-12`; dismissed finding at `src/middleware/ratelimit.ts:52-54` → `no-ratelimit-ts-52-54`; the agent already has `must-find-config-ts-12` → `must-find-config-ts-12-2`.
+- **AC-13** (US-1) The draft's `name` shall be a slug of the finding's file name and lines, prefixed `must-find-` or `no-` by kind (e.g. `must-find-config-ts-12`, `no-ratelimit-ts-52-54`), with a suffix `-2`, `-3`, … when the draft's agent already has a case of that name, and with the file-name part cut from its end so that the whole name, suffix included, is at most 80 characters.
+  *Verify:* unit — accepted finding at `src/config.ts:12` → `must-find-config-ts-12`; dismissed finding at `src/middleware/ratelimit.ts:52-54` → `no-ratelimit-ts-52-54`; the agent already has `must-find-config-ts-12` → `must-find-config-ts-12-2`. A finding at `src/components/<a 120-character file name>.tsx:12-14` → a name of at most 80 characters that starts `must-find-` and ends `-12-14`, and with that name taken → at most 80 characters ending `-12-14-2`; the create request accepts both (AC-18).
 - **AC-14** (US-1) IF the finding is neither accepted nor dismissed, THEN the draft and the create request shall answer 409 `eval_case_finding_open` (C-17).
   *Verify:* integration — open finding → 409 on both routes; no case row.
 - **AC-15** (US-1) IF no patch is stored for the finding's file in its PR, THEN the draft and the create request shall answer 409 `eval_case_no_diff`.
@@ -138,7 +138,7 @@ Limits of the match rule (they apply as stated; no AC removes them):
 - **AC-16** (US-1) IF the stored patch of the finding's file is larger than 65 536 bytes (UTF-8), THEN the draft and the create request shall answer 409 `eval_case_diff_too_large`.
   *Verify:* integration — a 70 000-byte patch → 409; a 65 000-byte patch → 200.
 - **AC-17** (US-1) WHEN `POST /agents/:id/eval-cases` is called with a valid body (C-6), the API shall create the case for the agent in the path and answer 201 with the case (C-1). The case takes its kind, `input_diff` and `input_meta` from the source finding and its PR at that moment, by the rules of AC-11 and AC-12.
-  *Verify:* integration — create for a dismissed finding → 201, kind `must_not_flag`, and the stored diff equals the file's stored patch. The same finding for a second agent → also 201.
+  *Verify:* integration — create for a dismissed finding → 201, kind `must_not_flag`, and the stored diff equals the three header lines of AC-11 followed by the file's stored patch. The same finding for a second agent → also 201.
 - **AC-18** (US-2) The API shall accept a case name of 1–80 characters after trimming, and answer 400 `eval_case_invalid` for any other name, on create and update.
   *Verify:* integration — `"  "` and an 81-character name → 400; `" a "` → saved as `"a"`.
 - **AC-19** (US-2) IF another case of the same agent already has the name, THEN create and update shall answer 409 `eval_case_name_taken`.
@@ -172,7 +172,7 @@ Limits of the match rule (they apply as stated; no AC removes them):
   *Verify:* integration — delete the review → the case is still listed with `source_finding_id` null and is part of the next run.
 - **AC-27** (US-6) The system shall keep one dataset version per agent. It starts at 0 and grows by 1 on every case create, every case update that changes a stored value, and every case delete of that agent. An update that changes nothing shall leave it unchanged.
   *Verify:* integration — create, a PUT with the same values, a rename, a delete → 1, 1, 2, 3.
-- **AC-28** (US-2) IF an agent, case, run or finding id is unknown or belongs to another workspace, THEN every eval route shall answer 404 `not_found`.
+- **AC-28** (US-2) IF a well-formed (uuid) agent, case, run or finding id is unknown or belongs to another workspace, THEN every eval route shall answer 404 `not_found`.
   *Verify:* integration — an unknown id and an id of another workspace on each route → 404.
 
 #### Runs
@@ -230,7 +230,7 @@ Limits of the match rule (they apply as stated; no AC removes them):
 - ~~**AC-46**~~ (removed) — agent deleted while its run executes; removed in review (Clarifications, 2026-12-10).
 - ~~**AC-47**~~ (removed) — database write failure while a run executes; removed in review (Clarifications, 2026-12-10).
 - **AC-48** (US-7) WHEN `GET /eval/dashboard` is called, the API shall return (C-14, C-15):
-  - every agent of the workspace, by name, with its case count, its newest `done` or `partial` run, its `queued` or `running` run, and the recall of its last 10 `done` or `partial` runs, oldest first, leaving out null recalls;
+  - every agent of the workspace, by name, with its case count, its newest `done` or `partial` run, its `queued` or `running` run, and `recall_series`: the recall values of its 10 newest `done` or `partial` runs, oldest first, with null recalls left out (0–10 values);
   - the 20 newest runs of the workspace, newest first.
 
   *Verify:* integration — 2 agents, one with 12 finished runs and one running run → series of 10, `active_run` set; the agent without runs has nulls and an empty series; `recent_runs` holds at most 20.
@@ -653,7 +653,7 @@ Routes:
 | C-1 | EvalCase | API | owner_id | string (uuid) | yes | the agent that owns the case |
 | C-1 | EvalCase | API | name | string, 1–80 characters | yes | unique within the agent (AC-18, AC-19) |
 | C-1 | EvalCase | API | kind | `must_find` \| `must_not_flag` | yes | from the source finding's decision (AC-11, AC-12) |
-| C-1 | EvalCase | API | input_diff | string | yes | unified diff of the source finding's file, at most 65 536 bytes (AC-16) |
+| C-1 | EvalCase | API | input_diff | string | yes | the three header lines (`diff --git`, `---`, `+++`) of the source finding's file followed by its stored patch (AC-11). The 65 536-byte limit applies to the patch (AC-16), so the value can be longer by its header |
 | C-1 | EvalCase | API | input_meta | object `{ title: string, body: string \| null }` | yes | PR title and description when the case was saved |
 | C-1 | EvalCase | API | expected_output | ExpectedRange[] (C-2), 1–10 items | yes | labelled ranges (AC-20) |
 | C-1 | EvalCase | API | source_finding_id | string (uuid) \| null | yes | the finding it was made from; null after that finding is deleted (AC-26) |
@@ -688,7 +688,7 @@ Routes:
 | C-6 | EvalCaseInput (body of `POST /agents/:id/eval-cases`) | API | source_finding_id | string (uuid) | yes | the finding to make the case from; the input comes from it (AC-17) |
 | C-6 | EvalCaseInput | API | name | string | yes | AC-18, AC-19 |
 | C-6 | EvalCaseInput | API | expected_output | ExpectedRange[] (C-2) | yes | AC-20 |
-| C-7 | EvalCaseUpdate (body of `PUT /eval-cases/:id`) | API | name | string | no | AC-18, AC-19; at least one of the two fields |
+| C-7 | EvalCaseUpdate (body of `PUT /eval-cases/:id`) | API | name | string | no | AC-18, AC-19; at least one of the two fields, else 422 `validation_error` (C-17) |
 | C-7 | EvalCaseUpdate | API | expected_output | ExpectedRange[] (C-2) | no | AC-20 |
 | C-8 | EvalRunRecord (`POST` 202; items of C-9 and C-14) | API | id | string (uuid) | yes | run id |
 | C-8 | EvalRunRecord | API | agent_id | string (uuid) | yes | the agent |
@@ -759,7 +759,7 @@ Routes:
 | C-15 | EvalDashboardAgent | API | cases_total | integer ≥ 0 | yes | the agent's case count |
 | C-15 | EvalDashboardAgent | API | latest_run | EvalRunRecord (C-8) \| null | yes | newest `done` or `partial` run |
 | C-15 | EvalDashboardAgent | API | active_run | EvalRunRecord (C-8) \| null | yes | the `queued` or `running` run |
-| C-15 | EvalDashboardAgent | API | recall_series | number[], ≤ 10 | yes | recall of the last `done` / `partial` runs with non-null recall, oldest first |
+| C-15 | EvalDashboardAgent | API | recall_series | number[], 0–10 items | yes | the recall values of its 10 newest `done` or `partial` runs, oldest first, with null recalls left out (0–10 values) (AC-48) |
 | C-16 | OkResult (`DELETE /eval-cases/:id`) | API | ok | `true` | yes | the case was deleted |
 | C-17 | Error codes (existing envelope `error.code`, `error.message`) | API | eval_case_finding_open | 409 | — | the finding is neither accepted nor dismissed (AC-14) |
 | C-17 | Error codes | API | eval_case_no_diff | 409 | — | no stored patch for the finding's file (AC-15) |
@@ -771,7 +771,7 @@ Routes:
 | C-17 | Error codes | API | eval_no_cases | 409 | — | the agent has no case (AC-40) |
 | C-17 | Error codes | API | eval_run_in_progress | 409 | — | a run of the agent is queued or running (AC-41) |
 | C-17 | Error codes | API | eval_model_unconfigured | 409 | — | no API key for the agent's provider (AC-42) |
-| C-17 | Error codes | API | not_found / validation | 404 / 400 | — | existing codes, unchanged (AC-28) |
+| C-17 | Error codes | API | not_found / validation_error | 404 / 422 | — | existing codes of the shared error handler, unchanged: an unknown or foreign id → 404 `not_found` (AC-28); a body or parameter that fails the request schema (wrong type, missing field, non-uuid id, empty `PUT` body) → 422 `validation_error`. The rules of AC-18 and AC-20 stay 400 `eval_case_invalid` |
 | — | EvalTrendPoint (template shape, client-side) | internal | ran_at, recall, precision, grounding_pass_rate, model, agent_version, dataset_version, cost_usd | — | — | example only: one chart point built from a C-8 row (AC-103…AC-105) |
 | — | Run case snapshot | internal | name, kind, input_diff, input_meta, expected_output | — | — | example only: the frozen copy of AC-30 |
 | — | Scorer input / output | internal | expectations and grounded / dropped findings per case → AC-1…AC-9 values | — | — | example only |
@@ -793,7 +793,7 @@ The template shapes `EvalCaseInput`, `EvalRunRecord`, `EvalRunResult` and `EvalD
 | Word-level prompt diff, config differences, warnings | Compare modal | `[deterministic: client compare]` |
 
 ## Untrusted inputs
-- **U-1** Case diff — the PR patch from GitHub — kept to 65 536 bytes. It reaches the model only as the engine's untrusted diff data and is rendered as plain text. — AC-33 (also AC-16, AC-54, NFR-4)
+- **U-1** Case diff — the PR patch from GitHub, after three header lines — the patch kept to 65 536 bytes. It reaches the model only as the engine's untrusted diff data and is rendered as plain text. — AC-33 (also AC-16, AC-54, NFR-4)
 - **U-2** PR title and description — PR text from GitHub — reach the model only inside the engine's untrusted PR-description block, never in the task line, and are rendered as plain text. — AC-33 (also NFR-4)
 - **U-3** Finding fields copied into a draft (file, lines, severity, category, title) — output of an earlier model review — ranges validated against the case diff before saving; titles shown as plain text; ignored by scoring. — AC-20 (also AC-13, NFR-4)
 - **U-4** Case name and expected-output JSON typed by the user — browser input — validated in the browser and again by the API (length, count, lines, file, hunk overlap) and rendered as plain text. — AC-20 (also AC-18, AC-56, NFR-4)
@@ -844,6 +844,10 @@ none — the user answered every question of round 1 on 2026-12-10; see *Clarifi
   3. AC-84: delta colours are semantic — a rise is green for recall, precision and grounding; for cost a rise is red and a fall green.
   4. AC-49: `pnpm verify:l06` also runs the stub-model sensitivity test (AC-102), a homework acceptance criterion; AC-50 skips it with the other Postgres tests when Docker is absent.
   5. Status set to approved on the user's instruction («Постав Status: approved»).
+- 2026-12-10 — Plans 014/015 §12, difference 1 (case diff size) → the user: «C-1: ліміт 65 536 байт рахується на збережений patch файлу (як AC-16); input_diff = заголовок (diff --git, ---, +++) + patch.» → AC-11 (`input_diff` bullet), AC-17 (Verify), C-1 `input_diff`, U-1; AC-16 unchanged. Status back to draft until the user approves.
+- 2026-12-10 — Plans 014/015 §12, difference 2 (validation status) → the user: «C-17: тіло чи параметри, невалідні за Zod-схемою (не той тип, відсутнє поле, не-uuid) → 422 validation_error спільного обробника (server/src/app.ts); 400 eval_case_invalid лишається для правил AC-18/AC-20.» → C-17 (`not_found / validation_error` row), C-7 (empty `PUT` body → 422), AC-28 (404 is for a well-formed uuid).
+- 2026-12-10 — Plans 014/015 §12, difference 3 (draft name length) → the user: «AC-13: автоматичне ім'я кейсу обрізається до 80 символів, тож AC-18 ніколи не відхиляє згенероване ім'я.» → AC-13 (the file-name part is cut so the name with its suffix is ≤ 80 characters; Verify with a long file name).
+- 2026-12-10 — Plans 014/015 §12, difference 4 (`recall_series`) → the user: «AC-48 і C-15: одне визначення recall_series — те, що потрібне для sparkline на Dashboard (вибери одне й узгодь обидва місця).» → AC-48 and C-15 now read the same: the recall values of the agent's 10 newest `done` or `partial` runs, oldest first, with null recalls left out (0–10 values). Chosen because it is the same 10-run window as the recall sparkline on the agent page (AC-98), so the two pages show the same trend; it is also what plan 015 implements.
 
 ## Traceability
 | ID | User story | Goal | Edge cases | Verify level |
