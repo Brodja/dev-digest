@@ -1,0 +1,11 @@
+diff --git a/server/src/modules/blast/helpers.ts b/server/src/modules/blast/helpers.ts
+index eeeeeee..fffffff 100644
+--- a/server/src/modules/blast/helpers.ts
++++ b/server/src/modules/blast/helpers.ts
+@@ -47,4 +47,5 @@ interface Group {
+ function pushUnique(into: string[], values: readonly string[] | undefined): void {
+   if (!values) return;
+-  for (const v of values) if (!into.includes(v)) into.push(v);
++  // Renamed the loop variable for readability; behaviour unchanged.
++  for (const value of values) if (!into.includes(value)) into.push(value);
+ }

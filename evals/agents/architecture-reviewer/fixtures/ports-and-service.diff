@@ -1,0 +1,34 @@
+diff --git a/server/src/vendor/shared/adapters.ts b/server/src/vendor/shared/adapters.ts
+index 1111111..2222222 100644
+--- a/server/src/vendor/shared/adapters.ts
++++ b/server/src/vendor/shared/adapters.ts
+@@ -1,4 +1,5 @@
+ import { z } from 'zod';
++import type { FastifyReply } from 'fastify';
+ import type {
+   PrMeta,
+   PrDetail,
+@@ -101,5 +102,5 @@
+  * throw: implementations fall back to a chars/4 estimate.
+  */
+ export interface Tokenizer {
+-  count(text: string): number;
++  count(text: string, reply?: FastifyReply): number;
+ }
+diff --git a/server/src/modules/repos/service.ts b/server/src/modules/repos/service.ts
+index 3333333..4444444 100644
+--- a/server/src/modules/repos/service.ts
++++ b/server/src/modules/repos/service.ts
+@@ -53,7 +53,11 @@ export class RepoService {
+     if (!isValidRepoRef(owner, name)) {
+       throw new AppError('invalid_repo_url', `Refusing to clone invalid repo '${owner}/${name}'`, 400);
+     }
+-    const { path } = await this.container.git.clone({ owner, name }, canonicalCloneUrl(owner, name), {
++    const { SimpleGitClient } = await import('../../adapters/git/simple-git.js');
++    const git = new SimpleGitClient(this.container.config.cloneDir, {
++      getToken: () => this.container.secrets.get('GITHUB_TOKEN'),
++    });
++    const { path } = await git.clone({ owner, name }, canonicalCloneUrl(owner, name), {
+       depth: CLONE_DEPTH,
+     });
+     await this.repo.updateClonePath(repoId, path);
