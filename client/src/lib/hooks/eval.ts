@@ -81,14 +81,16 @@ export function useEvalRuns(agentId: string) {
   });
 }
 
-/** Start a run of all the agent's cases. The caller shows the error inline. */
+/** Start a run of all the agent's cases. The caller shows the error inline.
+    Runs are read again after an error too: a 409 eval_run_in_progress means a run started
+    elsewhere, and only a fresh list shows its progress and disables the button. */
 export function useStartEvalRun() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ agentId }: { agentId: string }) =>
       api.post<EvalRunRecord>(`/agents/${agentId}/eval-runs`),
     meta: LOCAL_ERROR_TOAST,
-    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: runsKey(v.agentId) }),
+    onSettled: (_d, _e, v) => qc.invalidateQueries({ queryKey: runsKey(v.agentId) }),
   });
 }
 

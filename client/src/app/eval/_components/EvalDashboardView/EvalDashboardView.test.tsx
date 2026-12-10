@@ -4,7 +4,7 @@
 // - AC-93: recent runs: cells, "Running 1/3", "Failed" labels, nothing for done; row links to the agent page
 // - AC-94: empty recent_runs -> the text
 // - AC-95: an active run -> GET every 2 s; after it ends no further GET; a mount during a run polls (EC-33)
-// - AC-96: a 500 -> error and Retry; Retry -> a second GET
+// - AC-96: a 500 -> error and Retry; Retry -> a second GET; a failed background read keeps the dashboard
 // - NFR-4: agent name and run error with HTML/Markdown stay literal
 // - NFR-5: renders under StrictIntl without a missing key
 // - C-14/C-15: the fixtures parse with the client contract
@@ -133,6 +133,19 @@ describe("EvalDashboardView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(gets(calls)).toHaveLength(2));
     expect(await screen.findByText("Beta")).toBeInTheDocument();
+  });
+
+  it("AC-96 a failed background read keeps the dashboard and its rows", async () => {
+    let fail = false;
+    stubApi(() => (fail ? { status: 500, body: errBody("boom", "dashboard exploded") } : { body: BASE }));
+    const { client } = renderEval(<EvalDashboardView />);
+    await screen.findByText("Beta");
+    fail = true;
+    await client.refetchQueries({ queryKey: ["eval-dashboard"] });
+    await waitFor(() => expect(client.getQueryState(["eval-dashboard"])?.status).toBe("error"));
+    expect(screen.queryByText("dashboard exploded")).toBeNull();
+    expect(screen.queryByText("Could not load the eval dashboard.")).toBeNull();
+    expect(screen.getByText("Beta")).toBeInTheDocument();
   });
 
   it("NFR-4 an agent name with HTML and a run error with Markdown stay literal", async () => {

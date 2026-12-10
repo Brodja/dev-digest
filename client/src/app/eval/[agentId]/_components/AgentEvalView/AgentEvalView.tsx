@@ -55,7 +55,9 @@ function AgentEvalData({ agentId }: { agentId: string }) {
     ...(name ? [{ label: name }] : []),
   ];
 
-  const failed = [cases, runs, agents].find((q) => q.isError);
+  // Only a query with nothing to show is an error state; a failed 2 s poll keeps the page (and the
+  // run watcher inside RunEvalButton) mounted with the last data.
+  const failed = [cases, runs, agents].find((q) => q.isError && !q.data);
   if (failed) {
     return (
       <AppShell crumb={crumb()}>

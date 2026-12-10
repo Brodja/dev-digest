@@ -136,6 +136,33 @@ describe('checkRanges (AC-20, U-3, U-4)', () => {
     expect(e.message).toBe('expected_output[0]: lines 1-1 are outside the diff hunks of src/gone.ts');
   });
 
+  // U-4: the overlap check walks the file's new-side lines, so huge numbers cost nothing. A walk from
+  // start_line to end_line never ends for 1e300 (n++ cannot change it) and takes seconds for 2e9.
+  it('start_line 1e300 gets the hunks message at once', { timeout: 200 }, () => {
+    const t0 = performance.now();
+    const e = thrown(() => checkRanges([{ file: 'src/a.ts', start_line: 1e300 }], diff));
+    const took = performance.now() - t0;
+    // Expected: the usual AC-20 hunks message — 1e300 is an integer, so Zod lets it through to here.
+    expect(e.message).toBe('expected_output[0]: lines 1e+300-1e+300 are outside the diff hunks of src/a.ts');
+    // Expected: answered in milliseconds, not by stepping through the range.
+    expect(took).toBeLessThan(50);
+  });
+
+  it('end_line 2e9 gets the hunks message at once', { timeout: 200 }, () => {
+    const t0 = performance.now();
+    const e = thrown(() => checkRanges([{ file: 'src/a.ts', start_line: 1_000_000, end_line: 2e9 }], diff));
+    const took = performance.now() - t0;
+    // Expected: the usual AC-20 hunks message for a range that starts after every hunk line.
+    expect(e.message).toBe('expected_output[0]: lines 1000000-2000000000 are outside the diff hunks of src/a.ts');
+    // Expected: answered in milliseconds; the old walk took seconds here.
+    expect(took).toBeLessThan(50);
+  });
+
+  it('a huge range that covers a hunk is still accepted', () => {
+    // Expected: 1..2e9 overlaps the hunk lines, so the range is valid and keeps its end_line.
+    expect(checkRanges([{ file: 'src/a.ts', start_line: 1, end_line: 2e9 }], diff)[0]!.end_line).toBe(2e9);
+  });
+
   it('start_line below 1', () => {
     const e = thrown(() => checkRanges([{ file: 'src/a.ts', start_line: 0 }], diff));
     expect(e.message).toBe('expected_output[0]: start_line must be 1 or more');

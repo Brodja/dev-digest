@@ -101,8 +101,14 @@ export function checkRanges<R extends RangeInput>(
     if (end < r.start_line) throw invalid(`${at}: end_line is before start_line`);
     const fileLines = lines.get(r.file);
     if (!fileLines) throw invalid(`${at}: file is not in the case diff`);
+    // Walk the file's new-side lines (bounded by the patch), never start..end: a client may send 1e300.
     let overlaps = false;
-    for (let n = r.start_line; n <= end && !overlaps; n++) overlaps = fileLines.has(n);
+    for (const n of fileLines) {
+      if (n >= r.start_line && n <= end) {
+        overlaps = true;
+        break;
+      }
+    }
     if (!overlaps) throw invalid(`${at}: lines ${r.start_line}-${end} are outside the diff hunks of ${r.file}`);
     return { ...r, end_line: end };
   });

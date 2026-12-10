@@ -24,7 +24,8 @@ export function EvalDashboardView() {
         <Skeleton height={60} />
       </div>
     );
-  } else if (isError || !data) {
+  } else if (!data) {
+    // A failed refetch keeps `data`, so the dashboard stays; only a first load that failed lands here.
     body = (
       <ErrorState
         title={t("dashboard.loadError")}

@@ -11,7 +11,9 @@
 // - AC-76: Run all evals sends one POST; a running run disables it and shows "Running 2 / 5 cases…"
 // - AC-77: a run in progress is polled every 2 s; at its end one toast, polling stops, the case list is read again; no toast without a seen active run
 // - AC-78: eval_model_unconfigured / eval_run_in_progress / eval_no_cases texts, the key link
-// - AC-79: a failed cases or runs GET shows the error; Retry repeats it
+// - AC-79: a failed cases or runs GET shows the error; Retry repeats it; a failed background poll keeps the data and the watcher
+// - AC-77: a run that already ended when the runs are read after the POST still toasts (the watcher knows the POST's id)
+// - AC-76: after a 409 eval_run_in_progress the runs are read again, so the other run's progress shows and the button is disabled
 // - NFR-4: case names, results and errors render as plain text
 // - NFR-5: renders under StrictIntl without a missing key
 import { describe, it, expect, afterEach, vi } from "vitest";
@@ -297,6 +299,58 @@ describe("EvalsTab run watching (AC-77)", () => {
     state.runs = [makeRun({ id: uid(9), status: "failed", error: "key removed", recall: null })];
     expect(await screen.findByText("Eval run failed: key removed", {}, { timeout: 3500 })).toBeInTheDocument();
   }, 10000);
+
+  it("a failed 2 s poll keeps the tab and its data; the run's end still toasts", async () => {
+    const state: State = { cases: FIVE, runs: [running] };
+    let failRuns = false;
+    const { client } = mount(state, ({ method, path }) =>
+      failRuns && method === "GET" && path === RUNS ? { status: 500, body: errBody("boom", "runs exploded") } : undefined,
+    );
+    await screen.findByText("Running 1 / 5 cases…");
+    failRuns = true;
+    await waitFor(() => expect(client.getQueryState(["eval-runs", uid(1)])?.status).toBe("error"), { timeout: 3500 });
+    // the last data stays on screen; the error of a background read does not replace the tab
+    expect(screen.queryByText("runs exploded")).toBeNull();
+    expect(screen.getByText("Running 1 / 5 cases…")).toBeInTheDocument();
+    expect(screen.getByText("Eval cases")).toBeInTheDocument();
+    // the watcher stayed mounted, so the end of the run is still seen
+    failRuns = false;
+    state.runs = [makeRun({ id: uid(9), status: "done", cases_passed: 4, cases_total: 5 })];
+    expect(await screen.findByText("Eval run finished — 4/5 cases passed", {}, { timeout: 3500 })).toBeInTheDocument();
+  }, 15000);
+
+  it("a run that is already finished when the runs are read after the POST still toasts and re-reads cases", async () => {
+    const state: State = { cases: FIVE, runs: [] };
+    const id = uid(20);
+    const { calls } = mount(state, ({ method }) => {
+      if (method !== "POST") return undefined;
+      // the run ends before any GET shows it queued or running
+      state.runs = [makeRun({ id, status: "done", cases_passed: 5, cases_failed: 0, cases_total: 5 })];
+      return { status: 202, body: makeRun({ id, status: "queued", cases_done: 0, cases_passed: 0, cases_failed: 0, recall: null, precision: null, finished_at: null }) };
+    });
+    const btn = await screen.findByRole("button", { name: "Run all evals" });
+    await waitFor(() => expect(btn).toBeEnabled());
+    fireEvent.click(btn);
+    expect(await screen.findByText("Eval run finished — 5/5 cases passed")).toBeInTheDocument();
+    await waitFor(() => expect(gets(calls, CASES).length).toBeGreaterThanOrEqual(2));
+    expect(screen.getAllByText("Eval run finished — 5/5 cases passed")).toHaveLength(1);
+  });
+
+  it("after a 409 eval_run_in_progress the runs are read again: progress shown, button disabled", async () => {
+    const state: State = { cases: FIVE, runs: [] };
+    const { calls } = mount(state, ({ method }) => {
+      if (method !== "POST") return undefined;
+      // a run started elsewhere (another tab, the dashboard)
+      state.runs = [makeRun({ id: uid(21), status: "running", cases_done: 2, cases_total: 5, recall: null })];
+      return { status: 409, body: errBody("eval_run_in_progress", "busy") };
+    });
+    const btn = await screen.findByRole("button", { name: "Run all evals" });
+    await waitFor(() => expect(btn).toBeEnabled());
+    fireEvent.click(btn);
+    expect(await screen.findByText("Running 2 / 5 cases…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run all evals" })).toBeDisabled();
+    expect(gets(calls, RUNS)).toHaveLength(2);
+  });
 
   it("no toast when the tab opens on finished runs only", async () => {
     mount({ cases: FIVE, runs: [NEW] });

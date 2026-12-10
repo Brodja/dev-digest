@@ -37,13 +37,17 @@ export function EvalsTab({ agent }: { agent: Agent }) {
       </div>
     );
   }
-  if (cases.isError || runs.isError) {
+  // Only a query with nothing to show is an error state; a failed 2 s poll keeps the tab (and the
+  // run watcher inside RunEvalButton) mounted with the last data.
+  const casesFailed = cases.isError && !cases.data;
+  const runsFailed = runs.isError && !runs.data;
+  if (casesFailed || runsFailed) {
     return (
       <div style={s.wrap}>
-        {cases.isError && (
+        {casesFailed && (
           <ErrorState title={t("evalsTab.loadError")} body={cases.error.message} onRetry={() => void cases.refetch()} />
         )}
-        {runs.isError && (
+        {runsFailed && (
           <ErrorState title={t("evalsTab.loadError")} body={runs.error.message} onRetry={() => void runs.refetch()} />
         )}
       </div>

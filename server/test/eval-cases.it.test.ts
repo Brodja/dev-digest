@@ -8,7 +8,7 @@
 // - AC-25, C-16: DELETE keeps run results
 // - AC-26: deleting the source review nulls source_finding_id
 // - AC-27: dataset version 1, 1, 2, 3 for create, same PUT, rename, delete
-// - AC-28: unknown id / foreign-workspace id -> 404 on every route
+// - AC-28: unknown id / foreign-workspace id -> 404 on every route; a case of a deleted agent -> 404 on PUT / DELETE
 // - C-17: 422 validation_error for bad ids, missing fields, empty PUT body
 // - NFR-1 (part): none of the case routes makes a model call
 // - NFR-3 (part): all migrations apply to an empty database (startPg)
@@ -368,6 +368,22 @@ d('eval cases routes (Testcontainers pg)', () => {
       expect([method, url, r.statusCode, r.json().error?.code]).toEqual([method, url, 404, 'not_found']);
     }
     expect(await caseRows(foreignAgent.id)).toHaveLength(1);
+  });
+
+  it('AC-28: PUT / DELETE on a case whose agent was deleted -> 404 not_found, not 500', async () => {
+    const agent = await newAgent();
+    const { finding } = await newFinding();
+    const c = (await post(agent.id, { source_finding_id: finding.id, name: 'left-behind', expected_output: [range] })).json();
+    const gone = await app.inject({ method: 'DELETE', url: `/agents/${agent.id}` });
+    expect(gone.statusCode).toBeLessThan(300);
+    // owner_id has no FK, so the case row outlives its agent
+    expect(await caseRows(agent.id)).toHaveLength(1);
+    const put = await app.inject({ method: 'PUT', url: `/eval-cases/${c.id}`, payload: { name: 'z' } });
+    expect([put.statusCode, put.json().error?.code]).toEqual([404, 'not_found']);
+    const del = await app.inject({ method: 'DELETE', url: `/eval-cases/${c.id}` });
+    expect([del.statusCode, del.json().error?.code]).toEqual([404, 'not_found']);
+    // no dataset row was re-created for the deleted agent
+    expect(await db.select().from(t.evalDatasets).where(eq(t.evalDatasets.agentId, agent.id))).toHaveLength(0);
   });
 
   it('C-17: 422 validation_error for bad id, missing field, wrong type, empty PUT body', async () => {

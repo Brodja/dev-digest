@@ -1,7 +1,7 @@
 import type { EvalRunFinding, LLMProvider, Provider, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, type SkillBlock } from '@devdigest/reviewer-core';
 import { TimeoutError, withTimeout } from '../../platform/resilience.js';
-import { CASE_TIMEOUT_MESSAGE, EVAL_TASK_LINE } from './constants.js';
+import { CASE_TIMEOUT_MESSAGE, EVAL_TASK_LINE, STORE_ERROR_MESSAGE } from './constants.js';
 import {
   expectedCount,
   type CaseResultWrite,
@@ -17,6 +17,8 @@ export interface EvalRunStore {
   markRunning(runId: string): Promise<void>;
   saveCaseResult(runId: string, position: number, result: CaseResultWrite, progress: RunProgress): Promise<void>;
   finishRun(runId: string, fin: RunFinish): Promise<void>;
+  /** A queued or running run becomes `failed` with `message`; its pending results become `error`. */
+  failRun(runId: string, message: string): Promise<void>;
 }
 
 export interface RunnerDeps {
@@ -41,6 +43,13 @@ export class EvalRunner {
       await this.run(runId);
     } catch (err) {
       this.deps.onError?.(`eval run ${runId} stopped: store error`, err);
+      // Best effort: without this the run stays queued/running until the next restart, so the
+      // agent answers 409 eval_run_in_progress and the UI keeps polling.
+      try {
+        await this.deps.store.failRun(runId, STORE_ERROR_MESSAGE);
+      } catch (failErr) {
+        this.deps.onError?.(`eval run ${runId}: could not mark it failed`, failErr);
+      }
     }
   }
 

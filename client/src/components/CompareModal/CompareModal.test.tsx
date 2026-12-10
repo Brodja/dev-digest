@@ -4,7 +4,7 @@
 // - EC-30: equal prompts render one plain <pre> with no add/del span
 // - AC-87: different datasets -> the warning above the cards; equal -> none
 // - AC-88: one line per partial run: "... 1 errored case(s) — its metrics cover 4 of 5 cases."
-// - AC-89: a failed detail GET shows the error and Retry repeats that GET
+// - AC-89: a failed detail GET shows the error and Retry repeats that GET; a failed background read keeps the comparison
 // - NFR-4: both system prompts render as plain text
 // - NFR-5: renders under StrictIntl without a missing key
 import { describe, it, expect, afterEach, vi } from "vitest";
@@ -121,6 +121,20 @@ describe("CompareModal", () => {
     await waitFor(() => expect(calls.filter((c) => c.path === `/eval-runs/${V7.id}`)).toHaveLength(2));
     expect(calls.filter((c) => c.path === `/eval-runs/${V6.id}`)).toHaveLength(1);
     expect(await screen.findByText("Compare runs · v6 → v7")).toBeInTheDocument();
+  });
+
+  it("AC-89 a failed background read of a detail keeps the comparison", async () => {
+    let fail = false;
+    stubApi((r) => (fail ? { status: 500, body: errBody("boom", "detail exploded") } : serve(V6, V7)(r)));
+    const { client } = renderEval(<CompareModal runIds={[V6.id, V7.id]} onClose={() => {}} />);
+    await screen.findByText("Compare runs · v6 → v7");
+    fail = true;
+    await client.refetchQueries({ queryKey: ["eval-run", V7.id] });
+    await waitFor(() => expect(client.getQueryState(["eval-run", V7.id])?.status).toBe("error"));
+    expect(screen.queryByText("detail exploded")).toBeNull();
+    expect(screen.queryByText("Could not load the run details.")).toBeNull();
+    expect(screen.getByText("Compare runs · v6 → v7")).toBeInTheDocument();
+    expect(screen.getByText("50% → 75%")).toBeInTheDocument();
   });
 
   it("NFR-4 prompts with HTML and Markdown stay literal", async () => {

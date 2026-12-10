@@ -63,6 +63,11 @@ function Loaded({ a, b, onClose }: { a: EvalRunDetail; b: EvalRunDetail; onClose
   const cd = costDelta(newRun.cost_usd, oldRun.cost_usd);
   const sameDataset = oldRun.dataset_version === newRun.dataset_version;
   const unchanged = oldRun.system_prompt === newRun.system_prompt;
+  // O(n·m) over the prompts' tokens: recompute only when a prompt changes, not on every poll render.
+  const promptDiff = React.useMemo(
+    () => (unchanged ? [] : wordDiff(oldRun.system_prompt, newRun.system_prompt)),
+    [unchanged, oldRun.system_prompt, newRun.system_prompt],
+  );
   const partials = [oldRun, newRun].filter((r) => r.status === "partial");
 
   return (
@@ -127,7 +132,7 @@ function Loaded({ a, b, onClose }: { a: EvalRunDetail; b: EvalRunDetail; onClose
             </pre>
           ) : (
             <pre className="mono" style={s.prompt}>
-              {wordDiff(oldRun.system_prompt, newRun.system_prompt).map((r, i) =>
+              {promptDiff.map((r, i) =>
                 r.kind === "same" ? (
                   <React.Fragment key={i}>{r.text}</React.Fragment>
                 ) : (
@@ -151,7 +156,8 @@ export function CompareModal({ runIds, onClose }: CompareModalProps) {
   React.useEffect(() => wrapRef.current?.focus(), []);
 
   let body: React.ReactNode;
-  const failed = results.find((r) => r.isError);
+  // Only a query with nothing to show is an error state; a failed refetch keeps its data on screen.
+  const failed = results.find((r) => r.isError && !r.data);
   const a = results[0]?.data;
   const b = results[1]?.data;
   if (failed) {

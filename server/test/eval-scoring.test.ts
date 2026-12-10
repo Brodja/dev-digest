@@ -7,13 +7,13 @@
 // - AC-6: a zero denominator gives null
 // - AC-7, AC-8: case status and expected_count / got_count
 // - AC-9: errored cases are left out of metrics and pass/fail counts
-// - AC-10: scoring makes no model call (a throwing provider stub is never touched)
+// - AC-10: scoring makes no model call (scoring.ts has no value import; throwing provider methods are never called)
 // - AC-13: draft name slug, prefix, -2/-3 suffixes, 80-character cap
 // - AC-16: patch limit counts UTF-8 bytes of the patch
 // - AC-18: name trimmed, 1-80 code points
 // - AC-20: range rules, messages, order start/end/file/hunks, absent end_line
 // - NFR-2: server and client copies of the eval contract are byte-identical
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { UnifiedDiff } from '@devdigest/shared';
@@ -108,16 +108,32 @@ describe('AC-3..AC-6, AC-9 run metrics', () => {
 });
 
 describe('AC-10 no model call', () => {
-  it('scoring never touches a throwing provider', () => {
-    const llm = new MockLLMProvider('openai');
-    for (const m of ['complete', 'completeStructured', 'embed', 'listModels'] as const) {
-      vi.spyOn(llm, m).mockImplementation(() => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // scoreCase / scoreRun take no provider, so the only way they could reach a model is a value
+  // import (an adapter, the container, reviewer-core, an SDK). The module may import types only.
+  it('scoring.ts has no value import, so it cannot reach a provider', () => {
+    const src = readFileSync(resolve(__dirname, '../src/modules/eval/scoring.ts'), 'utf8');
+    const imports = [...src.matchAll(/^\s*import\s+(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+    const bare = [...src.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+    const dynamic = [...src.matchAll(/\bimport\s*\(/g)].length + [...src.matchAll(/\brequire\s*\(/g)].length;
+    // Expected: no runtime import, side-effect import, dynamic import or require in the scorer.
+    expect({ imports, bare, dynamic }).toEqual({ imports: [], bare: [], dynamic: 0 });
+  });
+
+  it('scoring a run calls no method of a provider that throws on every call', () => {
+    const spies = (['complete', 'completeStructured', 'embed', 'listModels'] as const).map((m) =>
+      vi.spyOn(MockLLMProvider.prototype, m).mockImplementation(() => {
         throw new Error('model call');
-      });
-    }
+      }),
+    );
     const a = outcome({ kind: 'must_find', ranges: [R], kept: [f('src/a.ts', 10, 10)], dropped: 0 });
+    // Expected: scoring finishes without hitting the throwing methods.
     expect(() => scoreRun([a])).not.toThrow();
-    expect(llm.calls).toHaveLength(0);
+    // Expected: none of the provider methods was called, on any instance.
+    expect(spies.map((s) => s.mock.calls.length)).toEqual([0, 0, 0, 0]);
   });
 });
 

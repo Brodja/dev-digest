@@ -24,7 +24,7 @@ export interface RunEvalButtonProps {
 export function RunEvalButton({ agentId, provider, runs, caseCount, label }: RunEvalButtonProps) {
   const t = useTranslations("eval");
   const start = useStartEvalRun();
-  useRunWatcher(agentId, runs);
+  useRunWatcher(agentId, runs, start.data?.id);
   const active = runs.find((r) => isActiveRun(r.status));
 
   const runError = (() => {

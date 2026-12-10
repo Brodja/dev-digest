@@ -29,6 +29,8 @@ export const EVAL_CASE_TIMEOUT_MS = 120_000;
 export const CASE_TIMEOUT_MESSAGE = 'timed out after 120 s';
 /** AC-45 */
 export const INTERRUPTED_MESSAGE = 'interrupted by server restart';
+/** A store error stopped the runner mid-run; the run is marked failed with this message. */
+export const STORE_ERROR_MESSAGE = 'stopped by a storage error';
 /** AC-32: the task line of every eval call; it holds no PR text (AC-33). */
 export const EVAL_TASK_LINE =
   'Review the pull request diff below. Report only the distinct, high-value findings you can defend, ' +

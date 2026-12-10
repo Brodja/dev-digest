@@ -107,9 +107,8 @@ export function checkExpected(text: string, files: Map<string, number[]>): Check
     if (end < r.start_line) return fail("endLine", { index });
     const set = files.get(r.file);
     if (!set) return fail("file", { index });
-    const lines = new Set(set);
-    let overlaps = false;
-    for (let n = r.start_line; n <= end && !overlaps; n++) overlaps = lines.has(n);
+    // Walk the file's new-side lines (bounded by the patch), never start..end: the text may hold 1e300.
+    const overlaps = set.some((n) => n >= r.start_line && n <= end);
     if (!overlaps) return fail("hunks", { index, a: r.start_line, b: end, file: r.file });
   }
   return { ok: true, ranges: ranges.map((r) => ({ ...r, end_line: r.end_line ?? r.start_line })) };

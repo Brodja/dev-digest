@@ -583,22 +583,40 @@ export class EvalRepository {
         .returning({ id: t.evalRuns.id });
       if (reaped.length === 0) return 0;
       const ids = reaped.map((r) => r.id);
-      await tx
-        .update(t.evalRunResults)
-        .set({ status: 'error', error: INTERRUPTED_MESSAGE })
-        .where(and(inArray(t.evalRunResults.runId, ids), eq(t.evalRunResults.status, 'pending')));
-      const count = (cond: ReturnType<typeof sql>) =>
-        sql`(select count(*)::int from ${t.evalRunResults} r where r.run_id = ${t.evalRuns.id} and ${cond})`;
-      await tx
-        .update(t.evalRuns)
-        .set({
-          casesDone: count(sql`r.status <> 'pending'`),
-          casesPassed: count(sql`r.status = 'pass'`),
-          casesFailed: count(sql`r.status = 'fail'`),
-          casesErrored: count(sql`r.status = 'error'`),
-        })
-        .where(inArray(t.evalRuns.id, ids));
+      await this.closeResults(tx, ids, INTERRUPTED_MESSAGE);
       return ids.length;
     });
+  }
+
+  /** The runner hit a store error: same as the reaper, for one queued or running run. */
+  async failRun(runId: string, message: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const failed = await tx
+        .update(t.evalRuns)
+        .set({ status: 'failed', error: message, finishedAt: new Date() })
+        .where(and(eq(t.evalRuns.id, runId), inArray(t.evalRuns.status, ['queued', 'running'])))
+        .returning({ id: t.evalRuns.id });
+      if (failed.length === 0) return;
+      await this.closeResults(tx, [runId], message);
+    });
+  }
+
+  /** Pending results of `ids` become `error`, then the run counters are recomputed from the results. */
+  private async closeResults(tx: Tx, ids: string[], message: string): Promise<void> {
+    await tx
+      .update(t.evalRunResults)
+      .set({ status: 'error', error: message })
+      .where(and(inArray(t.evalRunResults.runId, ids), eq(t.evalRunResults.status, 'pending')));
+    const count = (cond: ReturnType<typeof sql>) =>
+      sql`(select count(*)::int from ${t.evalRunResults} r where r.run_id = ${t.evalRuns.id} and ${cond})`;
+    await tx
+      .update(t.evalRuns)
+      .set({
+        casesDone: count(sql`r.status <> 'pending'`),
+        casesPassed: count(sql`r.status = 'pass'`),
+        casesFailed: count(sql`r.status = 'fail'`),
+        casesErrored: count(sql`r.status = 'error'`),
+      })
+      .where(inArray(t.evalRuns.id, ids));
   }
 }

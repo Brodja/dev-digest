@@ -176,8 +176,7 @@ export class EvalService {
   }
 
   async update(workspaceId: string, caseId: string, input: EvalCaseUpdate): Promise<EvalCaseRecord> {
-    const current = await this.repo.getCase(workspaceId, caseId);
-    if (!current) throw new NotFoundError('Eval case not found');
+    const current = await this.requireCase(workspaceId, caseId);
     const patch: { name?: string; expectedOutput?: ExpectedRange[] } = {};
     if (input.name !== undefined) patch.name = checkName(input.name);
     if (input.expected_output !== undefined) {
@@ -196,6 +195,7 @@ export class EvalService {
   }
 
   async remove(workspaceId: string, caseId: string): Promise<EvalOkResult> {
+    await this.requireCase(workspaceId, caseId);
     if (!(await this.repo.deleteCase(workspaceId, caseId))) throw new NotFoundError('Eval case not found');
     return { ok: true };
   }
@@ -269,6 +269,19 @@ export class EvalService {
   /** AC-45: called once at start-up. */
   async reapInterrupted(): Promise<number> {
     return this.repo.reapInterrupted();
+  }
+
+  /**
+   * eval_cases.owner_id has no FK, so a deleted agent leaves its cases behind; such a case answers
+   * like an unknown one (404) instead of reaching withDataset, whose dataset insert would hit the
+   * agents FK and give a 500.
+   */
+  private async requireCase(workspaceId: string, caseId: string): Promise<EvalCaseRow> {
+    const current = await this.repo.getCase(workspaceId, caseId);
+    if (!current || !(await this.deps.agentsRepo.getById(workspaceId, current.ownerId))) {
+      throw new NotFoundError('Eval case not found');
+    }
+    return current;
   }
 
   private async requireAgent(workspaceId: string, agentId: string): Promise<void> {

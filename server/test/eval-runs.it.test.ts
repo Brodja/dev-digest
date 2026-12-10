@@ -15,6 +15,7 @@
 // - AC-44: a hanging engine call -> `timed out after 120 s`, next case runs
 // - AC-48, C-14, C-15: dashboard agents, latest / active run, recall_series, recent_runs
 // - AC-45, EC-17: a restart sets queued / running runs to failed and pending cases to error
+// - store error: failRun sets one running run to failed (`stopped by a storage error`), pending cases to error, recounts
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { count, eq, inArray } from 'drizzle-orm';
@@ -24,7 +25,8 @@ import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
-import { EVAL_TASK_LINE, EVAL_CASE_TIMEOUT_MS } from '../src/modules/eval/constants.js';
+import { EVAL_TASK_LINE, EVAL_CASE_TIMEOUT_MS, STORE_ERROR_MESSAGE } from '../src/modules/eval/constants.js';
+import { EvalRepository } from '../src/modules/eval/repository.js';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -489,6 +491,30 @@ d('eval runs (Testcontainers pg)', () => {
     expect(times).toEqual([...times].sort((a, b) => b - a));
     const empty = body.agents.find((a: Obj) => a.latest_run === null && a.active_run === null);
     expect(empty.recall_series).toEqual([]);
+  });
+
+  it('store error: failRun sets that running run to failed, its pending cases to error, and recounts', async () => {
+    const agent = await newAgent();
+    const r = await insertRun(agent.id, { status: 'running', casesTotal: 3, casesDone: 1, casesPassed: 1 });
+    const other = await insertRun(agent.id, { status: 'done' });
+    const res = (position: number, runId: string, status: 'pending' | 'pass') => ({ runId, position, caseId: randomUUID(), caseName: `n${position}`, kind: 'must_find' as const, inputDiff: 'x', inputMeta: {}, expectedOutput: [], status });
+    await db.insert(t.evalRunResults).values([res(0, r.id, 'pass'), res(1, r.id, 'pending'), res(2, r.id, 'pending'), res(0, other.id, 'pass')]);
+    await new EvalRepository(db).failRun(r.id, STORE_ERROR_MESSAGE);
+    // a finished run is never touched
+    await new EvalRepository(db).failRun(other.id, STORE_ERROR_MESSAGE);
+    const after = await db.select().from(t.evalRuns).where(inArray(t.evalRuns.id, [r.id, other.id]));
+    const by = new Map(after.map((x) => [x.id, x]));
+    expect(by.get(r.id)).toMatchObject({ status: 'failed', error: 'stopped by a storage error', casesDone: 3, casesPassed: 1, casesErrored: 2 });
+    expect(by.get(r.id)!.finishedAt).not.toBeNull();
+    expect(by.get(other.id)).toMatchObject({ status: 'done', error: null });
+    const results = await db.select().from(t.evalRunResults).where(eq(t.evalRunResults.runId, r.id));
+    expect(results.sort((a, b) => a.position - b.position).map((x) => [x.status, x.error])).toEqual([
+      ['pass', null],
+      ['error', 'stopped by a storage error'],
+      ['error', 'stopped by a storage error'],
+    ]);
+    const run = (await app.inject({ method: 'GET', url: `/eval-runs/${r.id}` })).json();
+    expect([run.status, run.error]).toEqual(['failed', 'stopped by a storage error']);
   });
 
   // Last: it reaps every queued / running run of the database, so no other test may still run.

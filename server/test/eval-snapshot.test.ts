@@ -7,6 +7,7 @@
 // - AC-43: a provider error or a removed key fails that case only; the next case still runs
 // - AC-44: a hanging engine call ends that case with `timed out after 120 s`; the next case runs
 // - AC-38: run cost is the sum of case costs; null when any completed case cost is null
+// - store error mid-run: the run is marked failed with `stopped by a storage error` (best effort); execute never rejects
 import { describe, it, expect } from 'vitest';
 import type { Provider } from '@devdigest/shared';
 import { EvalRunner, type EvalRunStore } from '../src/modules/eval/runner.js';
@@ -18,7 +19,7 @@ import {
   type RunProgress,
 } from '../src/modules/eval/helpers.js';
 import { parseUnifiedDiff } from '../src/adapters/git/diff-parser.js';
-import { CASE_TIMEOUT_MESSAGE, EVAL_TASK_LINE } from '../src/modules/eval/constants.js';
+import { CASE_TIMEOUT_MESSAGE, EVAL_TASK_LINE, STORE_ERROR_MESSAGE } from '../src/modules/eval/constants.js';
 import { StubLLM } from './helpers/eval-stub.js';
 
 const PATCH = '@@ -8,3 +8,5 @@\n ctx\n+a\n+b\n ctx\n ctx';
@@ -66,6 +67,10 @@ class FakeStore implements EvalRunStore {
   }
   async finishRun(_: string, fin: RunFinish) {
     this.finish = fin;
+  }
+  failed: Array<{ runId: string; message: string }> = [];
+  async failRun(runId: string, message: string) {
+    this.failed.push({ runId, message });
   }
 }
 
@@ -195,5 +200,61 @@ describe('EvalRunner', () => {
     expect(b.writes[0]!.result.costUsd).toBe(0.001);
     expect(b.writes[1]!.result.costUsd).toBeNull();
     expect(b.writes[1]!.progress.costUsd).toBeNull();
+  });
+});
+
+describe('EvalRunner store errors', () => {
+  class BrokenStore extends FakeStore {
+    constructor(run: LoadedRun, private readonly failRunToo = false) {
+      super(run);
+    }
+    override async saveCaseResult(): Promise<void> {
+      throw new Error('connection terminated');
+    }
+    override async failRun(runId: string, message: string) {
+      await super.failRun(runId, message);
+      if (this.failRunToo) throw new Error('still down');
+    }
+  }
+
+  it('a store error while saving a case marks the run failed with the fixed message', async () => {
+    const store = new BrokenStore(loaded(2));
+    const errors: string[] = [];
+    const stub = new StubLLM(() => ({ findings: [range] }));
+    await new EvalRunner({
+      store,
+      llm: async () => stub,
+      parseDiff: parseUnifiedDiff,
+      caseTimeoutMs: 1000,
+      onError: (message) => errors.push(message),
+    }).execute('run-1');
+    // Expected: the runner asks the store once to fail this run with the fixed message, so the
+    // agent is not left with a queued/running run (409 eval_run_in_progress) until a restart.
+    expect(store.failed).toEqual([{ runId: 'run-1', message: STORE_ERROR_MESSAGE }]);
+    // Expected: the message is the one the UI shows for such a run.
+    expect(STORE_ERROR_MESSAGE).toBe('stopped by a storage error');
+    // Expected: the run stops at the first store error: no finish, and no second case is run.
+    expect(store.finish).toBeUndefined();
+    // Expected: one model call — the second case never starts after the store failed.
+    expect(stub.calls).toHaveLength(1);
+    // Expected: the store error is still reported to the log.
+    expect(errors).toEqual(['eval run run-1 stopped: store error']);
+  });
+
+  it('a store that cannot even mark the run failed does not make execute reject', async () => {
+    const store = new BrokenStore(loaded(1), true);
+    const errors: string[] = [];
+    const stub = new StubLLM(() => ({ findings: [range] }));
+    const runner = new EvalRunner({
+      store,
+      llm: async () => stub,
+      parseDiff: parseUnifiedDiff,
+      caseTimeoutMs: 1000,
+      onError: (message) => errors.push(message),
+    });
+    // Expected: execute resolves — it runs detached (`void runner.execute`), so a rejection would be unhandled.
+    await expect(runner.execute('run-1')).resolves.toBeUndefined();
+    // Expected: both the store error and the failed attempt to mark the run are logged.
+    expect(errors).toEqual(['eval run run-1 stopped: store error', 'eval run run-1: could not mark it failed']);
   });
 });

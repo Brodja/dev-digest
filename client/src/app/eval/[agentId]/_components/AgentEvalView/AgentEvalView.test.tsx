@@ -1,6 +1,6 @@
 // Covers:
 // - AC-97: "All agents" link, crumb, name + model chip, subtitle "Regression harness · 2 runs on the 3-case set · d4", selector -> push /eval/<other>
-// - AC-97 / AC-76..78: Run eval -> one POST; a running run -> disabled + "Running 1 / 3 cases…"; 409 eval_no_cases -> "Add an eval case first"; running -> done -> one toast; no "30 days", no "Run all agents"
+// - AC-97 / AC-76..78: Run eval -> one POST; a running run -> disabled + "Running 1 / 3 cases…"; 409 eval_no_cases -> "Add an eval case first"; running -> done -> one toast; no "30 days", no "Run all agents"; a failed background read of the runs keeps the page
 // - AC-98: recall 0.78 -> 0.82 shows "82%" and "↑ 0.04"; d3 -> d4 shows "dataset changed"; "2 invalid citations"
 // - AC-99: precision 0.93 -> 0.91 on v7 -> "Precision dipped 2 pts on v7"; two dips joined by " · "; another dataset or a 0.4-point drop -> no banner
 // - AC-100: the runs table renders; ticking two runs and Compare opens the modal
@@ -129,6 +129,21 @@ describe("AgentEvalView Run eval (AC-97 -> AC-76..78)", () => {
     expect(await screen.findByText("Eval run finished — 2/3 cases passed", {}, { timeout: 3500 })).toBeInTheDocument();
     expect(screen.getAllByText("Eval run finished — 2/3 cases passed")).toHaveLength(1);
   }, 10000);
+
+  it("a failed background read of the runs keeps the page and its data", async () => {
+    let fail = false;
+    const { client } = mount({ runs: [NEW, OLD] }, ({ method, path }) =>
+      fail && method === "GET" && path === RUNS ? { status: 500, body: errBody("boom", "runs exploded") } : undefined,
+    );
+    await screen.findByRole("heading", { name: "Alpha" });
+    fail = true;
+    await client.refetchQueries({ queryKey: ["eval-runs", ID] });
+    await waitFor(() => expect(client.getQueryState(["eval-runs", ID])?.status).toBe("error"));
+    expect(screen.queryByText("runs exploded")).toBeNull();
+    expect(screen.queryByText("Could not load this agent's eval data.")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Alpha" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run eval" })).toBeInTheDocument();
+  });
 });
 
 describe("AgentEvalView metrics (AC-98, EC-28)", () => {
