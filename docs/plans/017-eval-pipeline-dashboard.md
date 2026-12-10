@@ -233,34 +233,34 @@ trendPoints(runs): { run: EvalRunRecord; changedFrom: number | null }[]  // done
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-90 | T2 | H1 (unit); manual (stack) §9 | — |
-| AC-91 | T3 | H2 (unit); manual (stack) §9 | — |
-| AC-92 | T3 | H3 (unit) | — |
-| AC-93 | T1, T3 | H4 (unit) | — |
-| AC-94 | T3 | H5 (unit) | — |
-| AC-95 | T2, T3 | H6 (unit) | — |
-| AC-96 | T2, T3, T5 | H7 (unit) | — |
-| AC-97 | T4, T5 | H8 (unit); manual (stack) §9 | — |
-| AC-98 | T5 | H9 (unit) | — |
-| AC-99 | T5 | H10 (unit) | — |
-| AC-100 | T1, T5 | H11 (unit) | — |
-| AC-101 | T5 | H12 (unit) | — |
-| AC-103 | T6 | H13 (unit); manual (stack) §9 | — |
-| AC-104 | T6 | H14 (unit) | — |
-| AC-105 | T6 | H15 (unit) | — |
-| AC-76...AC-78 (moved code) | T4 | `EvalsTab.test.tsx` (Plan 016) unchanged; H8 | — |
-| AC-55 (polish) | T1 | H27 (unit) | — |
-| AC-59 (polish) | T1 | H28 (unit) | — |
-| AC-80 (polish) | T1 | H25 (unit); manual (stack) §9 | — |
-| AC-81 (moved code) | T1 | `RunsTable.test.tsx` (Plan 016) unchanged; H4 | — |
-| AC-84 (polish) | T1 | H26 (unit); manual (stack) §9 | — |
-| NFR-4 (part) | T3, T5, T6 | H16 (unit) | — |
-| NFR-5 (part) | T1...T6 | H17 (unit) | — |
-| C-4 | T5 | H18 (unit) | — |
-| C-8 | T1, T3, T4, T5, T6 | H19 (unit) | — |
-| C-9 | T4, T5 | H20 (unit) | — |
-| C-10 | T5 | H21 (unit) | — |
-| C-14 | T2, T3 | H22 (unit); field by field: Plan 015 server test | — |
-| C-15 | T2, T3 | H23 (unit); field by field: Plan 015 server test | — |
-| C-17 (part) | T4, T5 | H24 (unit) | — |
-| U-7 | T5 | H12 (via AC-101) | — |
+| AC-90 | T2 | H1 (unit); manual (stack) §9 | 7b9e6de |
+| AC-91 | T3 | H2 (unit); manual (stack) §9 | 7b9e6de |
+| AC-92 | T3 | H3 (unit) | 7b9e6de |
+| AC-93 | T1, T3 | H4 (unit) | 7b9e6de |
+| AC-94 | T3 | H5 (unit) | 7b9e6de |
+| AC-95 | T2, T3 | H6 (unit) | 7b9e6de |
+| AC-96 | T2, T3, T5 | H7 (unit) | 7b9e6de |
+| AC-97 | T4, T5 | H8 (unit); manual (stack) §9 | 7b9e6de |
+| AC-98 | T5 | H9 (unit) | 7b9e6de |
+| AC-99 | T5 | H10 (unit) | 7b9e6de |
+| AC-100 | T1, T5 | H11 (unit) | 7b9e6de |
+| AC-101 | T5 | H12 (unit) | 7b9e6de |
+| AC-103 | T6 | H13 (unit); manual (stack) §9 | 7b9e6de |
+| AC-104 | T6 | H14 (unit) | 7b9e6de |
+| AC-105 | T6 | H15 (unit) | 7b9e6de |
+| AC-76...AC-78 (moved code) | T4 | `EvalsTab.test.tsx` (Plan 016) unchanged; H8 | 7b9e6de |
+| AC-55 (polish) | T1 | H27 (unit) | 7b9e6de |
+| AC-59 (polish) | T1 | H28 (unit) | 7b9e6de |
+| AC-80 (polish) | T1 | H25 (unit); manual (stack) §9 | 7b9e6de |
+| AC-81 (moved code) | T1 | `RunsTable.test.tsx` (Plan 016) unchanged; H4 | 7b9e6de |
+| AC-84 (polish) | T1 | H26 (unit); manual (stack) §9 | 7b9e6de |
+| NFR-4 (part) | T3, T5, T6 | H16 (unit) | 7b9e6de |
+| NFR-5 (part) | T1...T6 | H17 (unit) | 7b9e6de |
+| C-4 | T5 | H18 (unit) | 7b9e6de |
+| C-8 | T1, T3, T4, T5, T6 | H19 (unit) | 7b9e6de |
+| C-9 | T4, T5 | H20 (unit) | 7b9e6de |
+| C-10 | T5 | H21 (unit) | 7b9e6de |
+| C-14 | T2, T3 | H22 (unit); field by field: Plan 015 server test | 7b9e6de |
+| C-15 | T2, T3 | H23 (unit); field by field: Plan 015 server test | 7b9e6de |
+| C-17 (part) | T4, T5 | H24 (unit) | 7b9e6de |
+| U-7 | T5 | H12 (via AC-101) | 7b9e6de |
