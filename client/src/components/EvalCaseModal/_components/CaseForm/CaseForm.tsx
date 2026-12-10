@@ -100,7 +100,12 @@ export function CaseForm(props: CaseFormProps) {
       footer={
         <div style={s.footer}>
           {props.mode === "create" && mustNotFlag && (
-            <Checkbox checked={confirmed} onChange={setConfirmed} label={t("caseModal.confirmNegative")} />
+            <Checkbox
+              checked={confirmed}
+              onChange={setConfirmed}
+              label={t("caseModal.confirmNegative")}
+              ariaLabel={t("caseModal.confirmNegative")}
+            />
           )}
           <span style={s.grow} />
           <Button kind="secondary" onClick={props.onClose}>

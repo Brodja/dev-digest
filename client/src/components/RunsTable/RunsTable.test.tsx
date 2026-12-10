@@ -94,3 +94,21 @@ describe("RunsTable", () => {
     expect(calls.map((c) => c.path).sort()).toEqual([`/eval-runs/${uid(1)}`, `/eval-runs/${uid(2)}`]);
   });
 });
+
+describe("RunsTable fit (Plan 017 AC-80 polish)", () => {
+  it("without barWidth the bar fills its cell; with barWidth it is a fixed box", () => {
+    const view = renderEval(<RunsTable runs={[A]} />);
+    const bar = () => screen.getByText("67%").previousElementSibling as HTMLElement;
+    expect(bar().style.width).toBe("");
+    view.unmount();
+    cleanup();
+    renderEval(<RunsTable runs={[A]} barWidth={36} />);
+    expect(bar().style.width).toBe("36px");
+  });
+
+  it("the Model cell's title holds the full model name", () => {
+    const long = "openrouter/some-vendor/a-very-long-model-name-v4-preview";
+    renderEval(<RunsTable runs={[makeRun({ ...A, model: long })]} />);
+    expect(screen.getByText(long)).toHaveAttribute("title", long);
+  });
+});

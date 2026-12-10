@@ -343,3 +343,17 @@ describe("EvalCaseModal edit", () => {
     expect(within(screen.getByRole("dialog")).getByText("Eval case · case one")).toBeInTheDocument();
   });
 });
+
+describe("EvalCaseModal accessible names (Plan 017 polish)", () => {
+  it("AC-55 the picker is the combobox named Agent, preselecting the draft's agent", async () => {
+    await openCreate(makeDraft({ agent_id: uid(2) }));
+    const select = screen.getByRole("combobox", { name: "Agent" }) as HTMLSelectElement;
+    expect(select.value).toBe(uid(2));
+  });
+
+  it("AC-59 the confirmation checkbox is named 'I confirm the agent must not comment on this range'", async () => {
+    await openCreate(makeDraft({ kind: "must_not_flag" }));
+    const box = screen.getByRole("checkbox", { name: "I confirm the agent must not comment on this range" });
+    expect(box).toHaveAttribute("aria-label", "I confirm the agent must not comment on this range");
+  });
+});

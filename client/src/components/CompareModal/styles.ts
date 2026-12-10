@@ -35,5 +35,6 @@ export const s = {
   del: { background: "var(--code-del)", textDecoration: "line-through" },
   add: { background: "var(--code-add)" },
   unchanged: { fontSize: 13, color: "var(--text-secondary)", marginBottom: 8 },
+  focusWrap: { outline: "none" },
   footer: { display: "flex", justifyContent: "flex-end" },
 } satisfies Record<string, CSSProperties | ((c: string) => CSSProperties)>;

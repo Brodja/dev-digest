@@ -57,6 +57,7 @@ export function InputPane({
           <div style={s.label}>{t("caseModal.agent")}</div>
           <SelectInput
             mono={false}
+            ariaLabel={t("caseModal.agent")}
             value={agentId}
             onChange={onAgent}
             options={[

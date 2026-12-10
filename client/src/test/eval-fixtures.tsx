@@ -9,6 +9,8 @@ import type { AbstractIntlMessages } from "next-intl";
 import type {
   EvalCaseDraft,
   EvalCaseRecord,
+  EvalDashboard,
+  EvalDashboardAgent,
   EvalRunDetail,
   EvalRunRecord,
   AgentListItem,
@@ -17,6 +19,8 @@ import {
   EvalCaseDraft as DraftSchema,
   EvalCaseRecord as CaseSchema,
   EvalRunDetail as DetailSchema,
+  EvalDashboard as DashboardSchema,
+  EvalDashboardAgent as DashAgentSchema,
   EvalRunRecord as RunSchema,
 } from "@/vendor/shared/contracts/eval";
 import evalMessages from "../../messages/en/eval.json";
@@ -134,6 +138,26 @@ export function makeDetail(over: Partial<EvalRunDetail> = {}): EvalRunDetail {
     results: [],
     ...over,
   });
+}
+
+/** C-15, parsed with the client contract. */
+export function makeDashAgent(n: number, name: string, over: Partial<EvalDashboardAgent> = {}): EvalDashboardAgent {
+  return DashAgentSchema.parse({
+    agent_id: uid(n),
+    name,
+    provider: "openrouter",
+    model: "m1",
+    cases_total: 3,
+    latest_run: null,
+    active_run: null,
+    recall_series: [],
+    ...over,
+  });
+}
+
+/** C-14, parsed with the client contract. */
+export function makeDashboard(over: Partial<EvalDashboard> = {}): EvalDashboard {
+  return DashboardSchema.parse({ agents: [], recent_runs: [], ...over });
 }
 
 export function makeAgent(n: number, name: string): AgentListItem {

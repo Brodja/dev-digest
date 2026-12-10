@@ -58,7 +58,7 @@ function Loaded({ a, b, onClose }: { a: EvalRunDetail; b: EvalRunDetail; onClose
   const na = t("format.na");
   const money = (v: number | null) => {
     const c = costText(v);
-    return c === null ? na : t("format.cost", { value: c });
+    return c === null ? na : c;
   };
   const cd = costDelta(newRun.cost_usd, oldRun.cost_usd);
   const sameDataset = oldRun.dataset_version === newRun.dataset_version;
@@ -147,6 +147,8 @@ function Loaded({ a, b, onClose }: { a: EvalRunDetail; b: EvalRunDetail; onClose
 export function CompareModal({ runIds, onClose }: CompareModalProps) {
   const t = useTranslations("eval");
   const results = useEvalRunDetails(runIds);
+  const wrapRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => wrapRef.current?.focus(), []);
 
   let body: React.ReactNode;
   const failed = results.find((r) => r.isError);
@@ -175,5 +177,19 @@ export function CompareModal({ runIds, onClose }: CompareModalProps) {
       </Modal>
     );
   }
-  return createPortal(body, document.body);
+  return createPortal(
+    <div
+      ref={wrapRef}
+      tabIndex={-1}
+      style={s.focusWrap}
+      onKeyDown={(e) => {
+        // Nothing behind the modal may see a key; Escape closes it.
+        e.stopPropagation();
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      {body}
+    </div>,
+    document.body,
+  );
 }

@@ -50,7 +50,7 @@ describe("CompareModal", () => {
     expect(screen.getByText("80% → 60%")).toBeInTheDocument();
     expect(screen.getByText("▼ 20pt")).toBeInTheDocument();
     expect(screen.getByText("— → —")).toBeInTheDocument(); // grounding null: no delta
-    expect(screen.getByText("$0.31 → $0.12")).toBeInTheDocument();
+    expect(screen.getByText("0.31 → 0.12")).toBeInTheDocument();
     const fall = screen.getByText("▼ 0.19");
     expect(fall.style.color).toContain("--ok");
     expect(screen.getAllByRole("button", { name: "Close" }).length).toBeGreaterThan(0);
@@ -141,5 +141,29 @@ describe("CompareModal helpers", () => {
       { text: " c", kind: "same" },
     ]);
     expect(orderRuns(V7, V6)).toEqual([V6, V7]);
+  });
+});
+
+describe("CompareModal polish (Plan 017 AC-84)", () => {
+  it("v6/v7: '0.21 → 0.23' and '▲ 0.02' in --crit (cost rose)", async () => {
+    open(makeDetail({ ...V6, cost_usd: 0.21 }), makeDetail({ ...V7, cost_usd: 0.23 }));
+    expect(await screen.findByText("0.21 → 0.23")).toBeInTheDocument();
+    expect(screen.getByText("▲ 0.02").style.color).toContain("--crit");
+  });
+
+  it("Escape calls onClose once and the keydown does not reach a window listener", async () => {
+    const onClose = vi.fn();
+    const onWindowKey = vi.fn();
+    window.addEventListener("keydown", onWindowKey);
+    try {
+      stubApi(serve(V6, V7));
+      renderEval(<CompareModal runIds={[V6.id, V7.id]} onClose={onClose} />);
+      const title = await screen.findByText("Compare runs · v6 → v7");
+      fireEvent.keyDown(title, { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onWindowKey).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", onWindowKey);
+    }
   });
 });

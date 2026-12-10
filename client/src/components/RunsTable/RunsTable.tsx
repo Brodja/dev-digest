@@ -4,53 +4,23 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, Checkbox, ProgressBar } from "@devdigest/ui";
+import { Button, Checkbox } from "@devdigest/ui";
 import type { EvalRunRecord } from "@devdigest/shared";
 import { CompareModal } from "@/components/CompareModal";
-import { costText, isFinishedRun, pct, ranAtText } from "@/lib/eval-format";
-import { statusLabel, toggleSelected } from "./helpers";
+import { EvalMetricBar } from "@/components/EvalMetricBar";
+import { EvalRunStatus } from "@/components/EvalRunStatus";
+import { costText, isFinishedRun, ranAtText } from "@/lib/eval-format";
+import { toggleSelected } from "./helpers";
 import { s } from "./styles";
 
-type Translate = ReturnType<typeof useTranslations>;
-
-function Metric({ t, value, color }: { t: Translate; value: number | null; color: string }) {
-  const p = pct(value);
-  if (p === null) return <span>{t("format.na")}</span>;
-  return (
-    <div style={s.metric}>
-      <div style={s.metricBar}>
-        <ProgressBar value={p} color={color} />
-      </div>
-      <span className="tnum">{t("format.pct", { value: p })}</span>
-    </div>
-  );
-}
-
-function Status({ t, run }: { t: Translate; run: EvalRunRecord }) {
-  const label = statusLabel(run);
-  if (!label) return null;
-  switch (label.key) {
-    case "queued":
-      return <span>{t("runsTable.queued")}</span>;
-    case "running":
-      return <span>{t("runsTable.running", { done: label.done, total: label.total })}</span>;
-    case "partial":
-      return <span style={s.partial}>{t("runsTable.partial", { count: label.count })}</span>;
-    case "failed":
-      return (
-        <span style={s.failed} title={run.error ?? undefined}>
-          {t("runsTable.failed")}
-        </span>
-      );
-  }
-}
-
-export function RunsTable({ runs }: { runs: EvalRunRecord[] }) {
+export function RunsTable({ runs, barWidth }: { runs: EvalRunRecord[]; barWidth?: number }) {
   const t = useTranslations("eval");
   const [selected, setSelected] = React.useState<string[]>([]);
   const [compareIds, setCompareIds] = React.useState<[string, string] | null>(null);
 
   const columns = ["ranAt", "version", "model", "dataset", "status", "recall", "precision", "grounding", "pass", "cost"] as const;
+  // barWidth marks the compact table of the Evals tab; the agent page renders the full one.
+  const compact = barWidth !== undefined;
 
   return (
     <div style={s.wrap}>
@@ -94,21 +64,25 @@ export function RunsTable({ runs }: { runs: EvalRunRecord[] }) {
                       />
                     )}
                   </td>
-                  <td style={s.td}>{ranAtText(r.ran_at)}</td>
+                  <td className="mono" style={s.tdRan}>
+                    {ranAtText(r.ran_at)}
+                  </td>
                   <td style={s.td}>{t("format.version", { n: r.agent_version })}</td>
-                  <td style={s.td}>{r.model}</td>
+                  <td style={compact ? s.tdModelCompact : s.tdModel} title={r.model}>
+                    {r.model}
+                  </td>
                   <td style={s.td}>{t("format.dataset", { n: r.dataset_version })}</td>
-                  <td style={s.td}>
-                    <Status t={t} run={r} />
+                  <td style={compact ? s.tdStatusCompact : s.td}>
+                    <EvalRunStatus run={r} />
                   </td>
                   <td style={s.td}>
-                    <Metric t={t} value={r.recall} color="var(--accent)" />
+                    <EvalMetricBar value={r.recall} color="var(--accent)" barWidth={barWidth} />
                   </td>
                   <td style={s.td}>
-                    <Metric t={t} value={r.precision} color="var(--ok)" />
+                    <EvalMetricBar value={r.precision} color="var(--ok)" barWidth={barWidth} />
                   </td>
                   <td style={s.td}>
-                    <Metric t={t} value={r.grounding_pass_rate} color="var(--warn)" />
+                    <EvalMetricBar value={r.grounding_pass_rate} color="var(--warn)" barWidth={barWidth} />
                   </td>
                   <td style={s.td}>{t("format.ratio", { passed: r.cases_passed, total: r.cases_total })}</td>
                   <td style={s.td}>{cost === null ? t("format.na") : t("format.cost", { value: cost })}</td>

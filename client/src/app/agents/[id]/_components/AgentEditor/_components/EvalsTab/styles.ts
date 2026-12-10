@@ -8,8 +8,6 @@ export const s = {
   spacer: { flex: 1 },
   link: { fontSize: 13, color: "var(--accent-text)" },
   note: { fontSize: 12.5, color: "var(--text-muted)", lineHeight: 1.5 },
-  runStatus: { fontSize: 13, color: "var(--text-secondary)" },
-  inlineError: { fontSize: 13, color: "var(--crit)", overflowWrap: "anywhere" },
   empty: { fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.5, padding: "16px 0" },
   rows: { display: "flex", flexDirection: "column", gap: 8 },
 } satisfies Record<string, CSSProperties>;

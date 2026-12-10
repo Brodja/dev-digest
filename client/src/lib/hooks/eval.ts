@@ -12,6 +12,7 @@ import type {
   EvalCaseList,
   EvalCaseRecord,
   EvalCaseUpdate,
+  EvalDashboard,
   EvalOkResult,
   EvalRunDetail,
   EvalRunList,
@@ -99,5 +100,21 @@ export function useEvalRunDetails(runIds: readonly string[]) {
       queryFn: () => api.get<EvalRunDetail>(`/eval-runs/${id}`),
       retry: false,
     })),
+  });
+}
+
+/** The workspace's eval dashboard; read again every 2 s while any run is queued or running. */
+export function useEvalDashboard() {
+  return useQuery({
+    queryKey: ["eval-dashboard"],
+    queryFn: () => api.get<EvalDashboard>("/eval/dashboard"),
+    retry: false,
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const d = query.state.data;
+      if (!d) return false;
+      const active = d.agents.some((a) => a.active_run !== null) || d.recent_runs.some((r) => isActiveRun(r.status));
+      return active ? 2000 : false;
+    },
   });
 }

@@ -1,34 +1,17 @@
 {
   "dashboard": {
-    "defaultTitle": "Eval Dashboard",
-    "loading": "Loading eval metrics…",
-    "casesSummary": "{count, plural, one {# eval case} other {# eval cases}} · gold set · {runs, plural, one {# run} other {# runs}}",
-    "configure": "Configure eval cases →",
-    "runEval": "Run eval ({count})",
-    "running": "Running…",
-    "metricTrend": "Metric trend",
-    "recentRuns": "Recent runs",
-    "noRuns": "No runs yet. Create an eval case and run it.",
-    "metrics": {
-      "recall": "RECALL",
-      "precision": "PRECISION",
-      "citationAccuracy": "CITATION ACCURACY"
-    },
-    "legend": {
-      "recall": "Recall",
-      "precision": "Precision",
-      "citation": "Citation"
-    },
-    "table": {
-      "ranAt": "Ran at",
-      "recall": "Recall",
-      "precision": "Precision",
-      "citation": "Citation",
-      "pass": "Pass",
-      "cost": "Cost"
-    },
-    "pass": "pass",
-    "fail": "fail"
+    "title": "Eval Dashboard",
+    "subtitle": "Regression harness across all reviewer agents · pick an agent to see its runs",
+    "agents": "Agents",
+    "lastRun": "Last run v{version} · {ranAt} · {passed}/{total} pass",
+    "noRuns": "No eval runs yet",
+    "running": "Running {done}/{total}",
+    "recall": "RECALL",
+    "prec": "PREC",
+    "ground": "GROUND",
+    "recentRuns": "Recent eval runs · all agents",
+    "recentEmpty": "No eval runs yet. Turn findings into eval cases and run them from an agent's Evals tab.",
+    "loadError": "Could not load the eval dashboard."
   },
   "format": {
     "na": "—",
@@ -169,5 +152,31 @@
     "crumbEvals": "Evals",
     "crumbNewCase": "New case",
     "crumbEvalCase": "Eval case"
+  },
+  "agentPage": {
+    "allAgents": "All agents",
+    "subtitle": "Regression harness · {runs, plural, one {# run} other {# runs}} on the {cases}-case set · d{dataset}",
+    "runEval": "Run eval",
+    "recall": "RECALL",
+    "precision": "PRECISION",
+    "grounding": "GROUNDING PASS RATE",
+    "deltaUp": "↑ {n}",
+    "deltaDown": "↓ {n}",
+    "dip": "{metric} dipped {n} pts on v{version}",
+    "metricRecall": "Recall",
+    "metricPrecision": "Precision",
+    "metricGrounding": "Grounding pass rate",
+    "notFound": "Agent not found",
+    "backToDashboard": "Back to Eval Dashboard",
+    "loadError": "Could not load this agent's eval data."
+  },
+  "trend": {
+    "title": "Metric trend",
+    "recall": "Recall",
+    "precision": "Precision",
+    "grounding": "Grounding",
+    "needTwo": "Run at least two evals to see a trend",
+    "trial": "1 trial",
+    "datasetChanged": "Case set changed (d{a} → d{b}) — not comparable with the previous point"
   }
 }

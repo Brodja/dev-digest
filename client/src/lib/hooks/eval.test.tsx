@@ -5,7 +5,8 @@
 // - C-7: useUpdateEvalCase PUTs name and expected_output to /eval-cases/:id
 // - C-16: useDeleteEvalCase sends DELETE /eval-cases/:id and parses { ok: true }
 // - C-4/C-9/C-10: list, runs and run-detail hooks use their GET paths
-// - C-17: a 409 envelope reaches the caller as ApiError.code
+// - C-17: a 409 envelope reaches the caller as ApiError.code; a 404 envelope as ApiError.status 404
+// - C-14/C-15: useEvalDashboard sends GET /eval/dashboard and the fixture parses with EvalDashboard
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { EvalOkResult } from "@/vendor/shared/contracts/eval";
@@ -15,6 +16,8 @@ import {
   makeDraft,
   makeRun,
   makeDetail,
+  makeDashboard,
+  makeDashAgent,
   stubApi,
   errBody,
   queryWrapper,
@@ -28,6 +31,7 @@ import {
   useEvalCases,
   useEvalRuns,
   useEvalRunDetails,
+  useEvalDashboard,
 } from "./eval";
 
 afterEach(() => {
@@ -114,5 +118,25 @@ describe("eval hooks", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).code).toBe("eval_case_name_taken");
     expect((err as ApiError).status).toBe(409);
+  });
+
+  it("a 404 envelope reaches the caller as ApiError.status 404 (C-17)", async () => {
+    stubApi(() => ({ status: 404, body: errBody("not_found", "no such agent") }));
+    const { result } = renderHook(() => useEvalRuns(uid(9)), { wrapper: queryWrapper() });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBeInstanceOf(ApiError);
+    expect((result.current.error as ApiError).status).toBe(404);
+  });
+
+  it("dashboard: one GET /eval/dashboard; the C-14/C-15 fixture parses and is returned", async () => {
+    const body = makeDashboard({
+      agents: [makeDashAgent(1, "Alpha", { latest_run: makeRun(), recall_series: [0.5, 0.6] })],
+      recent_runs: [makeRun()],
+    });
+    const calls = stubApi(() => ({ body }));
+    const { result } = renderHook(() => useEvalDashboard(), { wrapper: queryWrapper() });
+    await waitFor(() => expect(result.current.data?.agents[0]?.name).toBe("Alpha"));
+    expect(calls).toEqual([{ method: "GET", path: "/eval/dashboard", body: undefined }]);
+    expect(result.current.data?.recent_runs).toHaveLength(1);
   });
 });

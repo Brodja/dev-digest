@@ -305,3 +305,12 @@ describe("EvalsTab run watching (AC-77)", () => {
     expect(screen.queryByText(/Eval run (finished|failed)/)).toBeNull();
   });
 });
+
+describe("EvalsTab runs table fit (Plan 017 AC-80 polish)", () => {
+  it("the metric bar box is 36 px wide in the tab", async () => {
+    mount({ cases: FIVE, runs: [NEW] });
+    const table = await screen.findByRole("table");
+    const bar = within(table).getByText("75%").previousElementSibling as HTMLElement;
+    expect(bar.style.width).toBe("36px");
+  });
+});
