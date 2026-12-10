@@ -205,41 +205,41 @@ The spec's "An eval run" diagram (Workflow section) holds as planned. The run ro
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-25 (part) | T1 | H1 (int) | - |
-| AC-26 (part) | T2 | H2 (int) | - |
-| AC-28 (part) | T3 | H3 (int) | - |
-| AC-29 | T1, T3 | H4 (int) | - |
-| AC-30 | T1, T2 | H5 (int) | - |
-| AC-31 | T2 | H6 (unit, int) | - |
-| AC-32 | T2 | H7 (int) | - |
-| AC-33 | T2 | H8 (int) | - |
-| AC-34 | T2 | H9 (int) | - |
-| AC-35 | T2 | H10 (int) | - |
-| AC-36 | T1, T3 | H11 (int) | - |
-| AC-37 | T1, T3 | H12 (int) | - |
-| AC-38 | T2 | H13 (int) | - |
-| AC-39 | T2 | H14 (int) | - |
-| AC-40 | T1, T3 | H15 (int) | - |
-| AC-41 | T1, T3 | H16 (int) | - |
-| AC-42 | T3 | H17 (int) | - |
-| AC-43 | T2 | H18 (int) | - |
-| AC-44 | T2 | H19 (int) | - |
-| AC-45 | T1, T3 | H20 (int) | - |
-| AC-48 | T1, T3 | H21 (int) | - |
-| AC-49 | T4 | H22 (check) | - |
-| AC-50 | T4 | H23 (manual) | - |
-| AC-102 (pulled forward from P3) | T2, T4 | H24 (int) | - |
-| NFR-1 (part) | T2, T3 | H25 (int) | - |
-| NFR-7 | T4 | H26 (check) | - |
-| C-8 | T1, T3 | H27 (int, fields) | - |
-| C-9 | T1, T3 | H28 (int, fields) | - |
-| C-10 | T1, T3 | H29 (int, fields) | - |
-| C-11 | T1 | H30 (int, fields) | - |
-| C-12 | T1 | H31 (int, fields) | - |
-| C-13 | T1 | H32 (int, fields) | - |
-| C-14 | T1, T3 | H33 (int, fields) | - |
-| C-15 | T1, T3 | H34 (int, fields) | - |
-| C-17 (part) | T3 | H35 (int) | - |
-| U-1 | T2 | H8 (via AC-33) | - |
-| U-2 | T2 | H8 (via AC-33) | - |
-| U-5 | T2 | H10, H18 (via AC-35, AC-43); AC-5: Plan 014 H5 | - |
+| AC-25 (part) | T1 | H1 (int) | b7ef892 |
+| AC-26 (part) | T2 | H2 (int) | b7ef892 |
+| AC-28 (part) | T3 | H3 (int) | b7ef892 |
+| AC-29 | T1, T3 | H4 (int) | b7ef892 |
+| AC-30 | T1, T2 | H5 (int) | b7ef892 |
+| AC-31 | T2 | H6 (unit, int) | b7ef892 |
+| AC-32 | T2 | H7 (int) | b7ef892 |
+| AC-33 | T2 | H8 (int) | b7ef892 |
+| AC-34 | T2 | H9 (int) | b7ef892 |
+| AC-35 | T2 | H10 (int) | b7ef892 |
+| AC-36 | T1, T3 | H11 (int) | b7ef892 |
+| AC-37 | T1, T3 | H12 (int) | b7ef892 |
+| AC-38 | T2 | H13 (int) | b7ef892 |
+| AC-39 | T2 | H14 (int) | b7ef892 |
+| AC-40 | T1, T3 | H15 (int) | b7ef892 |
+| AC-41 | T1, T3 | H16 (int) | b7ef892 |
+| AC-42 | T3 | H17 (int) | b7ef892 |
+| AC-43 | T2 | H18 (int) | b7ef892 |
+| AC-44 | T2 | H19 (int) | b7ef892 |
+| AC-45 | T1, T3 | H20 (int) | b7ef892 |
+| AC-48 | T1, T3 | H21 (int) | b7ef892 |
+| AC-49 | T4 | H22 (check) | b7ef892 |
+| AC-50 | T4 | H23 (manual) | b7ef892 |
+| AC-102 (pulled forward from P3) | T2, T4 | H24 (int) | b7ef892 |
+| NFR-1 (part) | T2, T3 | H25 (int) | b7ef892 |
+| NFR-7 | T4 | H26 (check) | b7ef892 |
+| C-8 | T1, T3 | H27 (int, fields) | b7ef892 |
+| C-9 | T1, T3 | H28 (int, fields) | b7ef892 |
+| C-10 | T1, T3 | H29 (int, fields) | b7ef892 |
+| C-11 | T1 | H30 (int, fields) | b7ef892 |
+| C-12 | T1 | H31 (int, fields) | b7ef892 |
+| C-13 | T1 | H32 (int, fields) | b7ef892 |
+| C-14 | T1, T3 | H33 (int, fields) | b7ef892 |
+| C-15 | T1, T3 | H34 (int, fields) | b7ef892 |
+| C-17 (part) | T3 | H35 (int) | b7ef892 |
+| U-1 | T2 | H8 (via AC-33) | b7ef892 |
+| U-2 | T2 | H8 (via AC-33) | b7ef892 |
+| U-5 | T2 | H10, H18 (via AC-35, AC-43); AC-5: Plan 014 H5 | b7ef892 |
