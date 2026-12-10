@@ -284,60 +284,60 @@ The spec's two sequence diagrams hold as drawn: the modal GETs the draft and POS
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-51 | T3 | H1 (unit); manual (stack) §9 | — |
-| AC-52 | T1, T2, T3 | H2 (unit) | — |
-| AC-53 | T2 | H3 (unit); manual (stack) §9 | — |
-| AC-54 | T2 | H4 (unit) | — |
-| AC-55 | T2 | H5 (unit) | — |
-| AC-56 | T2 | H6 (unit) | — |
-| AC-57 | T2 | H7 (unit) | — |
-| AC-58 | T2 | H8 (unit) | — |
-| AC-59 | T2 | H9 (unit) | — |
-| AC-60 | T2 | H10 (unit) | — |
-| AC-61 | T1, T2 | H11 (unit) | — |
-| AC-62 | T2 | H12 (unit) | — |
-| AC-63 | T2 | H13 (unit) | — |
-| AC-64 | T2 | H14 (unit) | — |
-| AC-65 | T6 | H15 (unit) | — |
-| AC-66 | T1, T6 | H16 (unit) | — |
-| AC-67 | T6 | H17 (unit) | — |
-| AC-68 | T6 | H18 (unit) | — |
-| AC-69 | T6 | H19 (unit) | — |
-| AC-70 | T6 | H20 (unit); manual (stack) §9 | — |
-| AC-71 | T6 | H21 (unit) | — |
-| AC-72 | T6 | H22 (unit) | — |
-| AC-73 | T2, T6 | H23 (unit) | — |
-| AC-74 | T1, T2 | H24 (unit) | — |
-| AC-75 | T6 | H25 (unit) | — |
-| AC-76 | T1, T6 | H26 (unit) | — |
-| AC-77 | T1, T6 | H27 (unit) | — |
-| AC-78 | T6 | H28 (unit) | — |
-| AC-79 | T1, T6 | H29 (unit) | — |
-| AC-80 | T1, T5 | H30 (unit); manual (stack) §9 | — |
-| AC-81 | T5 | H31 (unit) | — |
-| AC-82 | T5 | H32 (unit) | — |
-| AC-83 | T5 | H33 (unit) | — |
-| AC-84 | T1, T4, T5 | H34 (unit); manual (stack) §9 | — |
-| AC-85 | T4 | H35 (unit) | — |
-| AC-87 | T4 | H36 (unit) | — |
-| AC-88 | T4 | H37 (unit) | — |
-| AC-89 | T1, T4 | H38 (unit) | — |
-| NFR-4 (part) | T2, T4, T6 | H39 (unit) | — |
-| NFR-5 (part) | T1, T2, T3, T4, T5, T6 | H40 (unit) | — |
-| C-1 | T1, T6 | H41 (unit); field by field: Plan 014 H32 | — |
-| C-2 | T1, T2 | H42 (unit); Plan 014 H33 | — |
-| C-3 | T1, T6 | H43 (unit); Plan 014 H34 | — |
-| C-4 | T1, T6 | H44 (unit); Plan 014 H35 | — |
-| C-5 | T1, T2 | H45 (unit); Plan 014 H36 | — |
-| C-6 | T1, T2 | H46 (unit); Plan 014 H37 | — |
-| C-7 | T1, T2 | H47 (unit); Plan 014 H38 | — |
-| C-8 | T1, T5 | H48 (unit); Plan 015 H27 | — |
-| C-9 | T1, T5, T6 | H49 (unit); Plan 015 H28 | — |
-| C-10 | T1, T4 | H50 (unit); Plan 015 H29 | — |
-| C-16 | T1, T6 | H51 (unit); Plan 014 H39 | — |
-| C-17 (part) | T1, T2, T6 | H52 (unit) | — |
-| U-1 (part) | T2 | H4, H39 (via AC-54, NFR-4) | — |
-| U-2 (part) | T2 | H4, H39 (via AC-54, NFR-4) | — |
-| U-3 (part) | T2 | H6, H39 (via AC-56, NFR-4) | — |
-| U-4 (part) | T2 | H6 (via AC-56) | — |
-| U-6 | T4 | H35 (via AC-85) | — |
+| AC-51 | T3 | H1 (unit); manual (stack) §9 | 8e24880 |
+| AC-52 | T1, T2, T3 | H2 (unit) | 8e24880 |
+| AC-53 | T2 | H3 (unit); manual (stack) §9 | 8e24880 |
+| AC-54 | T2 | H4 (unit) | 8e24880 |
+| AC-55 | T2 | H5 (unit) | 8e24880 |
+| AC-56 | T2 | H6 (unit) | 8e24880 |
+| AC-57 | T2 | H7 (unit) | 8e24880 |
+| AC-58 | T2 | H8 (unit) | 8e24880 |
+| AC-59 | T2 | H9 (unit) | 8e24880 |
+| AC-60 | T2 | H10 (unit) | 8e24880 |
+| AC-61 | T1, T2 | H11 (unit) | 8e24880 |
+| AC-62 | T2 | H12 (unit) | 8e24880 |
+| AC-63 | T2 | H13 (unit) | 8e24880 |
+| AC-64 | T2 | H14 (unit) | 8e24880 |
+| AC-65 | T6 | H15 (unit) | 8e24880 |
+| AC-66 | T1, T6 | H16 (unit) | 8e24880 |
+| AC-67 | T6 | H17 (unit) | 8e24880 |
+| AC-68 | T6 | H18 (unit) | 8e24880 |
+| AC-69 | T6 | H19 (unit) | 8e24880 |
+| AC-70 | T6 | H20 (unit); manual (stack) §9 | 8e24880 |
+| AC-71 | T6 | H21 (unit) | 8e24880 |
+| AC-72 | T6 | H22 (unit) | 8e24880 |
+| AC-73 | T2, T6 | H23 (unit) | 8e24880 |
+| AC-74 | T1, T2 | H24 (unit) | 8e24880 |
+| AC-75 | T6 | H25 (unit) | 8e24880 |
+| AC-76 | T1, T6 | H26 (unit) | 8e24880 |
+| AC-77 | T1, T6 | H27 (unit) | 8e24880 |
+| AC-78 | T6 | H28 (unit) | 8e24880 |
+| AC-79 | T1, T6 | H29 (unit) | 8e24880 |
+| AC-80 | T1, T5 | H30 (unit); manual (stack) §9 | 8e24880 |
+| AC-81 | T5 | H31 (unit) | 8e24880 |
+| AC-82 | T5 | H32 (unit) | 8e24880 |
+| AC-83 | T5 | H33 (unit) | 8e24880 |
+| AC-84 | T1, T4, T5 | H34 (unit); manual (stack) §9 | 8e24880 |
+| AC-85 | T4 | H35 (unit) | 8e24880 |
+| AC-87 | T4 | H36 (unit) | 8e24880 |
+| AC-88 | T4 | H37 (unit) | 8e24880 |
+| AC-89 | T1, T4 | H38 (unit) | 8e24880 |
+| NFR-4 (part) | T2, T4, T6 | H39 (unit) | 8e24880 |
+| NFR-5 (part) | T1, T2, T3, T4, T5, T6 | H40 (unit) | 8e24880 |
+| C-1 | T1, T6 | H41 (unit); field by field: Plan 014 H32 | 8e24880 |
+| C-2 | T1, T2 | H42 (unit); Plan 014 H33 | 8e24880 |
+| C-3 | T1, T6 | H43 (unit); Plan 014 H34 | 8e24880 |
+| C-4 | T1, T6 | H44 (unit); Plan 014 H35 | 8e24880 |
+| C-5 | T1, T2 | H45 (unit); Plan 014 H36 | 8e24880 |
+| C-6 | T1, T2 | H46 (unit); Plan 014 H37 | 8e24880 |
+| C-7 | T1, T2 | H47 (unit); Plan 014 H38 | 8e24880 |
+| C-8 | T1, T5 | H48 (unit); Plan 015 H27 | 8e24880 |
+| C-9 | T1, T5, T6 | H49 (unit); Plan 015 H28 | 8e24880 |
+| C-10 | T1, T4 | H50 (unit); Plan 015 H29 | 8e24880 |
+| C-16 | T1, T6 | H51 (unit); Plan 014 H39 | 8e24880 |
+| C-17 (part) | T1, T2, T6 | H52 (unit) | 8e24880 |
+| U-1 (part) | T2 | H4, H39 (via AC-54, NFR-4) | 8e24880 |
+| U-2 (part) | T2 | H4, H39 (via AC-54, NFR-4) | 8e24880 |
+| U-3 (part) | T2 | H6, H39 (via AC-56, NFR-4) | 8e24880 |
+| U-4 (part) | T2 | H6 (via AC-56) | 8e24880 |
+| U-6 | T4 | H35 (via AC-85) | 8e24880 |
