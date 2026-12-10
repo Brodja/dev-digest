@@ -5,11 +5,40 @@ import path from 'node:path';
 
 const splitLines = (text) => String(text ?? '').replace(/\r/g, '').split('\n');
 
-/** Every requirement ID a text cites, in order of first appearance: AC-n, NFR-n, EC-n, C-n, U-n. */
-export function idsIn(text) {
+// A range separator between two IDs of one kind: `...`, `…`, `–`, `—`, optionally inside bold (`**H1**...**H10**`).
+const RANGE_SEP = String.raw`(?:\*\*)?\s*(?:\.\.\.|…|–|—)\s*(?:\*\*)?`;
+const MAX_RANGE = 500;
+
+/** `prefix` + a…b inclusive; just the two ends when b < a (a reversed range is not expanded) or the span is huge. */
+function span(prefix, a, b) {
+  if (b === undefined || b === a) return [`${prefix}${a}`];
+  if (b < a || b - a > MAX_RANGE) return [`${prefix}${a}`, `${prefix}${b}`];
+  return Array.from({ length: b - a + 1 }, (_, i) => `${prefix}${a + i}`);
+}
+
+/** IDs a regex finds — group 1 the kind prefix, 2 the number, 3 the range end — once each, in order. */
+function expandAll(text, re) {
   const out = [];
-  for (const m of String(text ?? '').matchAll(/\b(AC|NFR|EC|C|U)-\d+\b/g)) if (!out.includes(m[0])) out.push(m[0]);
+  for (const m of String(text ?? '').matchAll(re)) {
+    for (const id of span(m[1], Number(m[2]), m[3] === undefined ? undefined : Number(m[3]))) if (!out.includes(id)) out.push(id);
+  }
   return out;
+}
+
+const ID_RE = new RegExp(String.raw`\b((?:AC|NFR|EC|C|U)-)(\d+)(?:${RANGE_SEP}\1(\d+))?\b`, 'g');
+const H_RE = new RegExp(String.raw`\b(H)(\d+)(?:${RANGE_SEP}H(\d+))?\b`, 'g');
+
+/**
+ * Every requirement ID a text cites, in order of first appearance: AC-n, NFR-n, EC-n, C-n, U-n.
+ * A range of one kind is expanded: `AC-29...AC-45`, `C-8…C-15`, `AC-3–AC-6` → every ID between, inclusive.
+ */
+export function idsIn(text) {
+  return expandAll(text, ID_RE);
+}
+
+/** Every H item a text names, in order, ranges expanded like idsIn: `H1...H10`, `**H11**…**H28**`. */
+export function hsIn(text) {
+  return expandAll(text, H_RE);
 }
 
 const KIND_ORDER = ['AC', 'NFR', 'EC', 'C', 'U'];
@@ -141,7 +170,7 @@ export function parseDecisions(sectionLines) {
   const out = [];
   const add = (lines) => {
     const text = lines.join('\n').trim();
-    if (text) out.push({ text, tasks: taskRefs(text), hs: [...new Set(text.match(/\bH\d+\b/g) ?? [])] });
+    if (text) out.push({ text, tasks: taskRefs(text), hs: hsIn(text) });
   };
   const indent = (l) => l.match(/^\s*/)[0].length;
   for (let i = 0; i < sectionLines.length; i++) {

@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  idsIn, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
+  idsIn, hsIn, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
   ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
   taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides, splitCommand, notRunnable, extraChecks,
 } from './plan.mjs';
@@ -25,6 +25,36 @@ describe('idsIn', () => {
   });
   test('does not read C-n inside AC-n, EC-n or a Spec ID, nor U-n inside US-n', () => {
     assert.deepEqual(idsIn('AC-4 EC-2 SPEC-2026-12-04-x US-1'), ['AC-4', 'EC-2']);
+  });
+  test('expands an AC range with ... to every AC between, inclusive (plan 014 preflight)', () => {
+    assert.deepEqual(idsIn('AC-29...AC-33'), ['AC-29', 'AC-30', 'AC-31', 'AC-32', 'AC-33']);
+  });
+  test('expands a C range with … and an AC range with an en or em dash', () => {
+    assert.deepEqual(idsIn('(C-8…C-15 shapes for 015)'), ['C-8', 'C-9', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15']);
+    assert.deepEqual(idsIn('AC-3–AC-6'), ['AC-3', 'AC-4', 'AC-5', 'AC-6']);
+    assert.deepEqual(idsIn('NFR-1 — NFR-3'), ['NFR-1', 'NFR-2', 'NFR-3']);
+  });
+  test('a mixed line: single IDs, ranges, a repeat and a range across kinds that stays two IDs', () => {
+    assert.deepEqual(
+      idsIn('NFR-2, C-1...C-3, AC-2 · AC-1...AC-3 · AC-9...C-10 · C-2'),
+      ['NFR-2', 'C-1', 'C-2', 'C-3', 'AC-2', 'AC-1', 'AC-3', 'AC-9', 'C-10'],
+    );
+  });
+  test('a reversed range is not expanded: just its two ends', () => {
+    assert.deepEqual(idsIn('AC-6...AC-3'), ['AC-6', 'AC-3']);
+  });
+});
+
+describe('hsIn and §12 H items', () => {
+  test('expands H1...H10 and a bold **H11**…**H13** range', () => {
+    assert.deepEqual(hsIn('H1...H4 · **H11**…**H13** · H20'), ['H1', 'H2', 'H3', 'H4', 'H11', 'H12', 'H13', 'H20']);
+  });
+  test('a reversed H range is not expanded', () => {
+    assert.deepEqual(hsIn('H9...H7'), ['H9', 'H7']);
+  });
+  test('a §12 decision that names an H range carries every H item of it', () => {
+    const d = parseDecisions(['- **Decisions:** 2026-12-10 — Q: names → A: "≤ 80" → T3, H13...H15']);
+    assert.deepEqual([d[0].tasks, d[0].hs], [['T3'], ['H13', 'H14', 'H15']]);
   });
 });
 
