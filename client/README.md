@@ -2,9 +2,9 @@
 
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
-**TanStack Query** hooks over the Fastify API. (This is the starter surface;
-later milestones add the Skills, Memory, Eval, Blast/Brief, multi-agent, CI, and
-dashboard screens.)
+**TanStack Query** hooks over the Fastify API. (This is the starter surface plus
+the Skills, Conventions and Eval screens; later milestones add Memory,
+Blast/Brief, multi-agent, CI and other dashboard screens.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
   (messages in `messages/<locale>/*.json`), `recharts`, `mermaid`,
@@ -27,10 +27,12 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · evals)"]
   SKILLS["/skills<br/>skill list · pick a skill"] --> SKILL["/skills/:id<br/>config · preview · versions · stats"]
   CONV["/repos/:repoId/conventions<br/>scan · one list · accept / reject / edit · Accept as Skill"]
   SETTINGS["/settings/:section<br/>API keys · models"]
+  EVAL["/eval<br/>Eval Dashboard: agents · recent runs"] --> EVALAGENT["/eval/:agentId<br/>metric cards · regression banner · trend · runs · Compare"]
+  PR -. "Turn into eval case<br/>(accepted / dismissed finding)" .-> AGENT
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
@@ -39,7 +41,29 @@ flowchart TD
   SKILL -->|"/skills/:id · /versions · /restore · /stats"| API
   CONV -->|"/repos/:id/conventions · /extract · /:conventionId · /skill"| API
   SETTINGS -->|"/settings · /providers"| API
+  PR -->|"GET /findings/:id/eval-case-draft · POST /agents/:id/eval-cases"| API
+  AGENT -->|"evals tab: /agents/:id/eval-cases · /eval-cases/:id (PUT · DELETE)<br/>/agents/:id/eval-runs (GET · POST) · GET /eval-runs/:id"| API
+  EVAL -->|"GET /eval/dashboard"| API
+  EVALAGENT -->|"GET /agents/:id/eval-cases · /agents/:id/eval-runs · /eval-runs/:id<br/>POST /agents/:id/eval-runs"| API
 ```
+
+**Eval pipeline** (spec [`../specs/2026-12-10-eval-pipeline.md`](../specs/2026-12-10-eval-pipeline.md),
+details in [`docs/eval-ui.md`](docs/eval-ui.md)):
+
+- `/eval` — the Eval Dashboard (sidebar item "Eval Dashboard"): each agent's
+  latest eval numbers and the workspace's recent runs.
+- `/eval/:agentId` — one agent: RECALL / PRECISION / GROUNDING PASS RATE cards,
+  a regression banner, the metric trend, the runs table with Compare, and
+  Run eval. An unknown id shows "Agent not found".
+- `/agents/:id?tab=evals` — the **Evals** tab of the agent editor: the agent's
+  cases (edit, delete), Run eval, runs and Compare.
+- **Turn into eval case** — a button on an accepted or dismissed finding in the
+  PR review; it opens the case modal (draft from the finding → Save).
+- Reads poll every 2 s while a run is `queued` or `running`
+  (`src/lib/hooks/eval.ts`).
+- Limits: the agent page's "n runs" counts at most 50 runs (the API returns the
+  50 newest); recall moves in coarse steps when an agent has few `must_find`
+  cases.
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

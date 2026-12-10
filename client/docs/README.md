@@ -5,6 +5,6 @@ One topic per file, kebab-case name (e.g. `query-keys.md`); list every new doc b
 
 ## Docs
 
-_None yet._
+- [eval-ui.md](eval-ui.md) — explanation: the eval pipeline UI (`/eval`, `/eval/[agentId]`, Evals tab, "Turn into eval case"), hooks and their API routes, known limits.
 
 Related docs elsewhere: [design system](../src/vendor/ui/README.md) · [route map](../README.md).

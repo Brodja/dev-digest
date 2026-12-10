@@ -19,6 +19,7 @@ Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (API map, e
 
 - Unit only, no Docker: `pnpm exec vitest run --exclude '**/*.it.test.ts'`
 - Integration only (Docker): `pnpm exec vitest run .it.test`
+- Eval pipeline check: `pnpm verify:l06` — 3 unit + 2 `.it` eval tests, no key, no model call; without Docker the `.it` files skip and it still exits 0 ([docs/eval-pipeline.md](docs/eval-pipeline.md)).
 - Schema change: edit `src/db/schema/*.ts` → `pnpm db:generate` → `pnpm db:migrate`. Migrations are NOT applied on boot.
 - `pnpm db:seed` — idempotent demo data.
 
@@ -40,6 +41,6 @@ Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (API map, e
 
 ## Gotchas
 
-- Changing a contract in `src/vendor/shared`: mirror it into `client/src/vendor/shared` if the client uses it (the copies already differ).
+- Changing a contract in `src/vendor/shared`: mirror it into `client/src/vendor/shared` if the client uses it (the copies already differ). `contracts/eval.ts` must stay byte-identical in both copies — `test/eval-contract-copy.test.ts` fails otherwise.
 - `seed-prompts.ts` mirrors `../docs/agent-prompts/*.md` — edit both. At run time the DB row is the source of truth.
 - Use the root `docker-compose.yml` (what `dev.sh` uses), not `server/docker-compose.yml`: same container name, but this one binds all interfaces.

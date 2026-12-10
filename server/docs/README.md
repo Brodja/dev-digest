@@ -5,6 +5,7 @@ One topic per file, kebab-case name (e.g. `review-run-lifecycle.md`); list every
 
 ## Docs
 
-_None yet._
+- [eval-pipeline.md](eval-pipeline.md) — explanation: eval cases, run lifecycle, scoring without a model, restart reaper, `pnpm verify:l06`, known limits.
+- [eval-api.md](eval-api.md) — reference: eval routes, error codes, limits, statuses, tables.
 
 Related docs elsewhere: [repo-intel](../src/modules/repo-intel/README.md) · [agent prompts](../../docs/agent-prompts/README.md).
