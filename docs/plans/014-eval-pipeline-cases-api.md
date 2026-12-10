@@ -209,45 +209,45 @@ Schema changes add tables and columns only:
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-1 | T3 | H1 (unit) | - |
-| AC-2 | T3 | H2 (unit) | - |
-| AC-3 | T3 | H3 (unit) | - |
-| AC-4 | T3 | H4 (unit) | - |
-| AC-5 | T3 | H5 (unit) | - |
-| AC-6 | T3 | H6 (unit) | - |
-| AC-7 | T3 | H7 (unit) | - |
-| AC-8 | T3 | H8 (unit) | - |
-| AC-9 | T3 | H9 (unit) | - |
-| AC-10 | T3 | H10 (unit) | - |
-| AC-11 | T5 | H11 (int) | - |
-| AC-12 | T5 | H12 (int) | - |
-| AC-13 | T3, T5 | H13 (unit) | - |
-| AC-14 | T5 | H14 (int) | - |
-| AC-15 | T5 | H15 (int) | - |
-| AC-16 | T3, T5 | H16 (int) | - |
-| AC-17 | T5 | H17 (int) | - |
-| AC-18 | T3, T5 | H18 (int) | - |
-| AC-19 | T4 | H19 (int) | - |
-| AC-20 | T3, T5 | H20 (unit, int) | - |
-| AC-21 | T4 | H21 (int) | - |
-| AC-22 | T4 | H22 (int) | - |
-| AC-23 | T4, T5 | H23 (int) | - |
-| AC-24 | T4, T5 | H24 (int) | - |
-| AC-25 (part) | T2, T4, T5 | H25 (int) | - |
-| AC-26 (part) | T2, T4 | H26 (int) | - |
-| AC-27 | T2, T4 | H27 (int) | - |
-| AC-28 (part) | T4, T5 | H28 (int) | - |
-| NFR-1 (part) | T3, T5 | H29 (int) | - |
-| NFR-2 | T1 | H30 (unit) | - |
-| NFR-3 | T2 | H31 (check) | - |
-| C-1 | T1, T4, T5 | H32 (int, fields) | - |
-| C-2 | T1, T5 | H33 (int, fields) | - |
-| C-3 | T1, T4 | H34 (int, fields) | - |
-| C-4 | T1, T4, T5 | H35 (int, fields) | - |
-| C-5 | T1, T5 | H36 (int, fields) | - |
-| C-6 | T1, T5 | H37 (int, fields) | - |
-| C-7 | T1, T5 | H38 (int, fields) | - |
-| C-16 | T1, T5 | H39 (int, fields) | - |
-| C-17 (part) | T1, T5 | H40 (int) | - |
-| U-3 | T3, T5 | H20 (via AC-20) | - |
-| U-4 | T3, T5 | H20 (via AC-20) | - |
+| AC-1 | T3 | H1 (unit) | 6fe735b |
+| AC-2 | T3 | H2 (unit) | 6fe735b |
+| AC-3 | T3 | H3 (unit) | 6fe735b |
+| AC-4 | T3 | H4 (unit) | 6fe735b |
+| AC-5 | T3 | H5 (unit) | 6fe735b |
+| AC-6 | T3 | H6 (unit) | 6fe735b |
+| AC-7 | T3 | H7 (unit) | 6fe735b |
+| AC-8 | T3 | H8 (unit) | 6fe735b |
+| AC-9 | T3 | H9 (unit) | 6fe735b |
+| AC-10 | T3 | H10 (unit) | 6fe735b |
+| AC-11 | T5 | H11 (int) | 6fe735b |
+| AC-12 | T5 | H12 (int) | 6fe735b |
+| AC-13 | T3, T5 | H13 (unit) | 6fe735b |
+| AC-14 | T5 | H14 (int) | 6fe735b |
+| AC-15 | T5 | H15 (int) | 6fe735b |
+| AC-16 | T3, T5 | H16 (int) | 6fe735b |
+| AC-17 | T5 | H17 (int) | 6fe735b |
+| AC-18 | T3, T5 | H18 (int) | 6fe735b |
+| AC-19 | T4 | H19 (int) | 6fe735b |
+| AC-20 | T3, T5 | H20 (unit, int) | 6fe735b |
+| AC-21 | T4 | H21 (int) | 6fe735b |
+| AC-22 | T4 | H22 (int) | 6fe735b |
+| AC-23 | T4, T5 | H23 (int) | 6fe735b |
+| AC-24 | T4, T5 | H24 (int) | 6fe735b |
+| AC-25 (part) | T2, T4, T5 | H25 (int) | 6fe735b |
+| AC-26 (part) | T2, T4 | H26 (int) | 6fe735b |
+| AC-27 | T2, T4 | H27 (int) | 6fe735b |
+| AC-28 (part) | T4, T5 | H28 (int) | 6fe735b |
+| NFR-1 (part) | T3, T5 | H29 (int) | 6fe735b |
+| NFR-2 | T1 | H30 (unit) | 6fe735b |
+| NFR-3 | T2 | H31 (check) | 6fe735b |
+| C-1 | T1, T4, T5 | H32 (int, fields) | 6fe735b |
+| C-2 | T1, T5 | H33 (int, fields) | 6fe735b |
+| C-3 | T1, T4 | H34 (int, fields) | 6fe735b |
+| C-4 | T1, T4, T5 | H35 (int, fields) | 6fe735b |
+| C-5 | T1, T5 | H36 (int, fields) | 6fe735b |
+| C-6 | T1, T5 | H37 (int, fields) | 6fe735b |
+| C-7 | T1, T5 | H38 (int, fields) | 6fe735b |
+| C-16 | T1, T5 | H39 (int, fields) | 6fe735b |
+| C-17 (part) | T1, T5 | H40 (int) | 6fe735b |
+| U-3 | T3, T5 | H20 (via AC-20) | 6fe735b |
+| U-4 | T3, T5 | H20 (via AC-20) | 6fe735b |
