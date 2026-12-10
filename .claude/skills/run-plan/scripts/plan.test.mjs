@@ -9,6 +9,7 @@ import {
   idsIn, hsIn, parseHandoff, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
   ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
   taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides, splitCommand, notRunnable, extraChecks,
+  pathAliases, expandAlias,
 } from './plan.mjs';
 
 const PLAN_REL = 'docs/plans/006-sample-feature.md';
@@ -139,6 +140,36 @@ describe('parsePlan', () => {
   });
 });
 
+describe('§4 path aliases in Owns (run 016: 14 false untraced files)', () => {
+  const AE = 'client/src/app/agents/[id]/_components/AgentEditor/';
+  test('pathAliases reads `X/` = `full/path/` pairs; expandAlias replaces only a leading alias', () => {
+    const a = pathAliases(['`AE/` = `client/src/app/agents/[id]/_components/AgentEditor/`; `UI/` = `client/src/vendor/ui/`.']);
+    // Expected: both pairs, alias → full folder path.
+    assert.deepEqual([...a], [['AE/', AE], ['UI/', 'client/src/vendor/ui/']]);
+    // Expected: a leading alias is expanded; a path that only contains it, or has none, stays as it is.
+    assert.equal(expandAlias('AE/_components/EvalsTab/', a), `${AE}_components/EvalsTab/`);
+    assert.equal(expandAlias('client/AE/x.ts', a), 'client/AE/x.ts');
+    assert.equal(expandAlias('EvalsTab.tsx', a), 'EvalsTab.tsx');
+  });
+  test('parsePlan expands §4 aliases in Owns, so a changed file under an alias is traced', () => {
+    const text = planText
+      .replace('## 6. Contracts & data', '## 4. Context\n`SA/` = `client/src/app/samples/`.\n\n## 6. Contracts & data')
+      .replace('- **Owns:** `client/src/app/samples/**`', '- **Owns:** `SA/**`');
+    const p = parsePlan(text, PLAN_REL);
+    // Expected: T3 owns the full path again, and its changed page is not untraced.
+    assert.deepEqual(p.tasks[2].owns, ['client/src/app/samples/**']);
+    assert.deepEqual(untraced(['client/src/app/samples/page.tsx'], p.tasks), []);
+  });
+  test('an alias written outside §4 is not read', () => {
+    const text = planText
+      .replace('## 6. Contracts & data', '## 6. Contracts & data\n`SA/` = `client/src/app/samples/`.')
+      .replace('- **Owns:** `client/src/app/samples/**`', '- **Owns:** `SA/**`');
+    // Expected: no §4 → no aliases; the Owns entry stays `SA/**` and the page is untraced.
+    assert.deepEqual(parsePlan(text, PLAN_REL).tasks[2].owns, ['SA/**']);
+    assert.deepEqual(untraced(['client/src/app/samples/page.tsx'], parsePlan(text, PLAN_REL).tasks), ['client/src/app/samples/page.tsx']);
+  });
+});
+
 describe('parseSpec', () => {
   test('status, ID, no open markers', () => {
     const s = spec();
@@ -216,6 +247,22 @@ describe('§12 decisions in the slices (retro 006, B1)', () => {
   test('one-line template form', () => {
     const d = parseDecisions(['- **Decisions:** 2026-12-04 — Q: x → A: "y" → T2', '- **Back to spec-creator:** none']);
     assert.deepEqual(d.map((e) => e.tasks), [['T2']]);
+  });
+  test('a Decisions line with a note, as plan 016 writes it: the nested bullets are read (run 016 got 0)', () => {
+    const d = parseDecisions([
+      "- **Decisions** (the user's answers, 2026-12-10):",
+      '  - Q1 = A: single-agent, as 014/015 -> T1...T3 in order.',
+      '  - Q3 = A: the CASES PASSED card has no delta -> T6.',
+      '  - Planner readings (accepted with the plan):',
+      '    - no new route or contract field;',
+      '- **Back to spec-creator:** none',
+    ]);
+    // Expected: three entries — Q1, Q3 and the planner readings with their sub-bullet; the sibling field is not one.
+    assert.deepEqual(d.map((e) => e.tasks), [['T1', 'T2', 'T3'], ['T6'], []]);
+    assert.match(d[2].text, /Planner readings[\s\S]*no new route/);
+    // Expected: the note may also sit inside the bold, and the one-line form keeps its text.
+    assert.deepEqual(parseDecisions(['- **Decisions (2026-12-10):** Q: x → T2']).map((e) => e.text), ['- Q: x → T2']);
+    assert.deepEqual(parseDecisions(['- **Decisions** (note): Q: x → T4']).map((e) => e.tasks), [['T4']]);
   });
   test('decisionsFor: those naming one of the tasks, plus those naming no task and no H item', () => {
     const d = [...plan().decisions, { text: 'general', tasks: [], hs: [] }, { text: 'tests only', tasks: [], hs: ['H1'] }];

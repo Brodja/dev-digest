@@ -185,8 +185,15 @@ export function taskRefs(text) {
 }
 
 /**
- * §12 decisions: the entries under `- **Decisions:**` — its own text when it has any (the template's
- * one-line form) and every bullet indented under it with its continuation lines (the nested form).
+ * The `- **Decisions:**` line of §12, also with a note: `- **Decisions** (the user's answers, 2026-12-10):`
+ * (plan 016) or `- **Decisions (2026-12-10):**`. Group 1 the indent, group 2 the text after the colon.
+ */
+const DECISIONS_HEAD = /^(\s*)- \*\*Decisions?(?:\s*\([^)]*\))?(?::\*\*|\*\*(?:\s*\([^)]*\))?\s*:)\s*(.*)$/;
+
+/**
+ * §12 decisions: the entries under `- **Decisions:**` (or its form with a note, DECISIONS_HEAD) — its own
+ * text when it has any (the template's one-line form) and every bullet indented under it with its
+ * continuation lines (the nested form).
  * Each entry: verbatim text, the tasks it names (ranges expanded) and the H items it names.
  */
 export function parseDecisions(sectionLines) {
@@ -197,7 +204,7 @@ export function parseDecisions(sectionLines) {
   };
   const indent = (l) => l.match(/^\s*/)[0].length;
   for (let i = 0; i < sectionLines.length; i++) {
-    const head = sectionLines[i].match(/^(\s*)- \*\*Decisions?:\*\*\s*(.*)$/);
+    const head = sectionLines[i].match(DECISIONS_HEAD);
     if (!head) continue;
     const base = head[1].length;
     if (head[2].trim()) add([`- ${head[2].trim()}`]);
@@ -347,6 +354,22 @@ export function handoffNotes(sectionLines) {
     .filter(Boolean);
 }
 
+/**
+ * §4 path aliases: `` `AE/` = `client/src/app/agents/[id]/_components/AgentEditor/` `` pairs → Map(alias →
+ * path). The alias is one folder name with its `/`; both sides end in `/`. Plan 016 writes Owns as `AE/…`.
+ */
+export function pathAliases(sectionLines) {
+  const out = new Map();
+  for (const m of sectionLines.join('\n').matchAll(/`([^`\s/]+\/)`\s*=\s*`([^`\s]+\/)`/g)) out.set(normPath(m[1]), normPath(m[2]));
+  return out;
+}
+
+/** An Owns entry with its alias prefix replaced by the aliased path; any other entry unchanged. */
+export function expandAlias(entry, aliases) {
+  for (const [alias, full] of aliases ?? []) if (entry.startsWith(alias)) return full + entry.slice(alias.length);
+  return entry;
+}
+
 /** Parse a Development Plan (format of implementation-planner Step 5). */
 export function parsePlan(text, planPath = '') {
   const lines = splitLines(text);
@@ -359,6 +382,9 @@ export function parsePlan(text, planPath = '') {
   const sec = (n) => sections.get(n)?.lines ?? [];
   const s9 = sec(9).join('\n');
   const handoff = parseHandoff(sec(10));
+  const aliases = pathAliases(sec(4));
+  const tasks = parseTasks(sec(8));
+  for (const t of tasks) t.owns = t.owns.map((o) => expandAlias(o, aliases));
   return {
     nnn,
     title,
@@ -371,7 +397,8 @@ export function parsePlan(text, planPath = '') {
     },
     specStatusAtPlanning: specLine.match(/Spec status at planning:\s*([A-Za-z-]+)/)?.[1] ?? null,
     sections,
-    tasks: parseTasks(sec(8)),
+    pathAliases: aliases,
+    tasks,
     handoff,
     handoffNotes: handoffNotes(sec(10)),
     decisions: parseDecisions(sec(12)),
