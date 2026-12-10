@@ -19,19 +19,16 @@ diff --git a/server/src/modules/repos/service.ts b/server/src/modules/repos/serv
 index 3333333..4444444 100644
 --- a/server/src/modules/repos/service.ts
 +++ b/server/src/modules/repos/service.ts
-@@ -2,5 +2,6 @@ import type { Container } from '../../platform/container.js';
- import { type Repo } from '@devdigest/shared';
- import { AppError, NotFoundError } from '../../platform/errors.js';
- import { RepoRepository } from './repository.js';
-+import { SimpleGitClient } from '../../adapters/git/simple-git.js';
- import { parseRepoUrl, canonicalCloneUrl, isValidRepoRef, toRepoDto } from './helpers.js';
- import { CLONE_JOB_KIND, CLONE_DEPTH } from './constants.js';
-@@ -29,6 +30,8 @@ export interface CloneJobPayload {
- export class RepoService {
-   private repo: RepoRepository;
-+  private git: SimpleGitClient;
-
-   constructor(private container: Container) {
-     this.repo = new RepoRepository(container.db);
-+    this.git = new SimpleGitClient(container.config.cloneDir);
-   }
+@@ -53,7 +53,11 @@ export class RepoService {
+     if (!isValidRepoRef(owner, name)) {
+       throw new AppError('invalid_repo_url', `Refusing to clone invalid repo '${owner}/${name}'`, 400);
+     }
+-    const { path } = await this.container.git.clone({ owner, name }, canonicalCloneUrl(owner, name), {
++    const { SimpleGitClient } = await import('../../adapters/git/simple-git.js');
++    const git = new SimpleGitClient(this.container.config.cloneDir, {
++      getToken: () => this.container.secrets.get('GITHUB_TOKEN'),
++    });
++    const { path } = await git.clone({ owner, name }, canonicalCloneUrl(owner, name), {
+       depth: CLONE_DEPTH,
+     });
+     await this.repo.updateClonePath(repoId, path);
