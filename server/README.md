@@ -55,7 +55,9 @@ flowchart LR
   tighter per-route caps on expensive endpoints (e.g. `POST /pulls/:id/review`);
   SSE and `/health*` are exempt.
 - Modules are registered statically in `src/modules/index.ts` (one import + one
-  `app.register` each); the engine reaps orphaned `running` runs on boot.
+  `app.register` each); the engine reaps orphaned `running` runs on boot, and
+  the eval module fails every eval run still `queued`/`running` with
+  `interrupted by server restart` (non-fatal if it errors; `src/app.ts`).
 
 ## API map (starter)
 
@@ -76,6 +78,10 @@ flowchart TB
     skills["skills<br/>/skills · /skills/:id · /skills/import/preview · /skills/import<br/>/skills/:id/versions · /skills/:id/restore · /skills/:id/stats"]
     conventions["conventions<br/>/repos/:id/conventions · /extract · /:conventionId (PATCH) · /skill"]
     intent["intent<br/>/pulls/:id/intent · /pulls/:id/intent/recompute"]
+  end
+  subgraph Eval["Eval pipeline"]
+    evalCases["eval — cases<br/>/findings/:id/eval-case-draft · /agents/:id/eval-cases (GET · POST)<br/>/eval-cases/:id (PUT · DELETE)"]
+    evalRuns["eval — runs<br/>/agents/:id/eval-runs (POST 202 · GET) · /eval-runs/:id · /eval/dashboard"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -110,8 +116,43 @@ through `SecretsProvider` (`~/.devdigest/secrets.json`, mode `0600`, with
 `process.env` as a fallback), per the **Where keys live** note at the top.
 
 Migrations are **not** applied on boot — run `pnpm db:migrate` (pgvector is
-enabled by migration `0000`). `pnpm db:seed` is idempotent demo data
+enabled by migration `0000`; migration `0016` adds the eval pipeline tables
+`eval_datasets` and `eval_run_results` and the run/case columns of `eval_runs`
+and `eval_cases`). `pnpm db:seed` is idempotent demo data
 (`acme/payments-api`, PR #482, the two built-in agents).
+
+## Eval pipeline
+
+`modules/eval/` turns decided findings into per-agent eval cases and runs an
+agent over all of them to measure it. Spec:
+[`specs/2026-12-10-eval-pipeline.md`](../specs/2026-12-10-eval-pipeline.md);
+how it works: [`docs/eval-pipeline.md`](docs/eval-pipeline.md); routes, error
+codes and limits: [`docs/eval-api.md`](docs/eval-api.md).
+
+- **Routes:** 9 in all — 5 case routes, 3 run routes and `GET /eval/dashboard`
+  (see the API map). Only
+  `POST /agents/:id/eval-runs` resolves a provider, to check the key
+  (`409 eval_model_unconfigured`); no other eval route makes a model call.
+- **Runner:** a run freezes the agent's prompt, model, strategy, skills, dataset
+  version and case diffs at start (`202`), then makes one review-engine call per
+  case in the background (`runner.ts`). Each case has a **120 s** timeout; a
+  timed-out case becomes `error` (`timed out after 120 s`) and the run goes on.
+- **Scoring without a model** (`scoring.ts`): a finding matches an expected range
+  when the file is the same and the line ranges overlap. Recall, precision and
+  grounding pass rate are computed in code; `error` cases are left out.
+- **Reaper:** on boot, runs left `queued`/`running` become `failed`
+  (`interrupted by server restart`) and their pending cases `error`.
+- **Check:** `pnpm verify:l06` — see [Testing](#testing).
+
+Known limitations:
+
+- The 120 s timeout does **not** cancel the provider call: `withTimeout`
+  (`src/platform/resilience.ts`) only races a timer, so the call keeps running
+  and is billed; its late answer is dropped.
+- `GET /agents/:id/eval-runs` returns at most the 50 newest runs (contract C-9),
+  so the "n runs" count on the client's agent page never shows more than 50.
+- With few `must_find` cases recall moves in coarse steps (two expected ranges
+  give only 0 %, 50 % or 100 %), so one case flipping looks like a large change.
 
 ## Review context (non-obvious)
 
@@ -149,6 +190,15 @@ hermetic:
   the app, migrates + seeds, and exercises routes end-to-end. They self-skip when
   Docker is absent.
 - `pnpm test` runs both.
+- **`pnpm verify:l06`** — the eval pipeline check: the scoring tests
+  (`eval-scoring.test.ts`), the run-snapshot unit test (`eval-snapshot.test.ts`),
+  the contract-copy test (`eval-contract-copy.test.ts`, server ↔ client
+  `contracts/eval.ts` byte for byte), the stub-model sensitivity test
+  (`eval-sensitivity.it.test.ts`) and the eval integration test (`eval.it.test.ts`:
+  migrations apply to an empty database, the eval routes answer, a run with no key
+  is refused). It needs no provider key and makes no model call. Without Docker
+  the two `.it` files are reported as skipped and the command exits 0 when the
+  other three pass.
 
 A DB-backed test (one that imports `test/helpers/pg.ts`) **must** use the
 `*.it.test.ts` suffix so the split stays correct. See [`../TESTING.md`](../TESTING.md).

@@ -37,7 +37,8 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 
 **client** — components render and react to interaction (React Testing Library
 + jsdom). `fetch` is mocked; no API, DB, or browser. Covers the PR-review
-surface (list, diff, findings, run controls) and the agent editor.
+surface (list, diff, findings, run controls), the agent editor and the eval
+screens (case modal, Evals tab, runs table, Compare, `/eval`, `/eval/:agentId`).
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke. The `typecheck` job also
@@ -47,8 +48,34 @@ fails there if the win32 prebuilt is missing).
 **server-integration** — the `*.it.test.ts` files. Each starts a real Postgres
 (pgvector) via testcontainers, builds the Fastify app, migrates + seeds, and
 drives routes end-to-end: reviews + run lifecycle (incl. grounding), agents CRUD,
-repo-intel symbol clamping, pulls comments, settings models. They self-skip when
-Docker is unavailable.
+repo-intel symbol clamping, pulls comments, settings models, eval cases and eval
+runs. They self-skip when Docker is unavailable.
+
+**Eval pipeline check (`pnpm verify:l06`)** — a named slice of the server suites
+that checks the eval pipeline with no model (spec
+[`specs/2026-12-10-eval-pipeline.md`](specs/2026-12-10-eval-pipeline.md), AC-49,
+AC-50, NFR-7):
+
+| File | Lane | Checks |
+|------|------|--------|
+| `test/eval-scoring.test.ts` | unit | matching (same file + overlapping range), recall, precision, grounding pass rate, `error` cases left out |
+| `test/eval-snapshot.test.ts` | unit | the runner works only from the snapshot taken at run start: one engine call per case, PR text only inside untrusted blocks, a provider error or a 120 s timeout fails that case only |
+| `test/eval-contract-copy.test.ts` | unit | server and client `contracts/eval.ts` are byte-identical |
+| `test/eval-sensitivity.it.test.ts` | integration | sensitivity with a stub model (below) |
+| `test/eval.it.test.ts` | integration | migrations apply to an empty DB, the eval routes answer, a run with no key → `409 eval_model_unconfigured` |
+
+It runs under the hermetic setup with no provider key and makes no model call.
+Without Docker the two `.it` files are reported as skipped and the command exits
+0 when the three unit files pass — so a green run without Docker has not checked
+the database or the sensitivity test.
+
+The **sensitivity test** proves the metrics react to the prompt. A scripted
+`StubLLM` (`test/helpers/eval-stub.ts`) answers by the system prompt: the
+baseline prompt cites the expected range; a "changed" prompt adds a grounded
+finding outside it; a "bad" prompt cites only that outside line. Three runs on
+the same two-case dataset then give recall/precision 1/1, 1/0.5 and 0/0: precision
+drops for the changed prompt, recall for the bad one, and all three runs share
+one `dataset_version` and record the prompt each started with.
 
 **reviewer-core** — the pure engine: `toReview` selection, prompt construction,
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
@@ -69,6 +96,7 @@ pnpm -C mcp-server test                # + pnpm -C mcp-server typecheck
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd server && pnpm test                                          # both
+cd server && pnpm verify:l06                                    # eval pipeline check (.it files skip without Docker)
 
 # browser e2e (needs the full stack + agent-browser CLI)
 ./scripts/dev.sh

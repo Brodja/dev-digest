@@ -9,7 +9,10 @@
     "replyToAuthor": "Reply to author",
     "replyPlaceholder": "Reply to the author about this finding…",
     "sendReply": "Send reply",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "turnIntoEvalCase": "Turn into eval case",
+    "evalCaseTitleAccepted": "Create a 'must find' eval case from this finding",
+    "evalCaseTitleDismissed": "Create a 'must NOT comment' eval case from this dismissal"
   },
   "trifecta": {
     "lethal": "LETHAL TRIFECTA — ALL 3 PRESENT",

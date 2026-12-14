@@ -1,0 +1,36 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: 14,
+    padding: "12px 16px",
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+    background: "var(--bg-surface)",
+    color: "var(--text-primary)",
+    textDecoration: "none",
+  },
+  tile: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    background: "var(--bg-hover)",
+    color: "var(--text-secondary)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flex: "none",
+  },
+  main: { flex: 1, minWidth: 0 },
+  nameLine: { display: "flex", alignItems: "center", gap: 8 },
+  name: { fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  last: { fontSize: 12.5, color: "var(--text-secondary)", marginTop: 2, display: "flex", gap: 10, flexWrap: "wrap" },
+  running: { color: "var(--accent-text)", fontWeight: 600 },
+  stats: { display: "flex", gap: 18, flex: "none" },
+  stat: { textAlign: "right", minWidth: 44 },
+  statLabel: { fontSize: 10.5, fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.05em" },
+  statValue: (color: string): CSSProperties => ({ fontSize: 15, fontWeight: 700, color }),
+  chevron: { color: "var(--text-muted)", flex: "none" },
+} satisfies Record<string, CSSProperties | ((c: string) => CSSProperties)>;

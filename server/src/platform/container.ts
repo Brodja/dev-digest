@@ -12,6 +12,7 @@ import type {
   LLMProvider,
   Tokenizer,
   CloneFiles,
+  UnifiedDiff,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -42,6 +43,8 @@ import { BriefService } from '../modules/brief/service.js';
 import { BlastService } from '../modules/blast/service.js';
 import { SmartDiffService } from '../modules/smart-diff/service.js';
 import { ContextService } from '../modules/context/service.js';
+import { EvalService } from '../modules/eval/service.js';
+import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
@@ -105,6 +108,7 @@ export class Container {
   private _blast?: BlastService;
   private _smartDiff?: SmartDiffService;
   private _context?: ContextService;
+  private _evals?: EvalService;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -142,6 +146,16 @@ export class Container {
   /** Shared skills repository: agents/context modules read skill documents through it. */
   get skillsRepo(): SkillsRepository {
     return (this._skillsRepo ??= new SkillsRepository(this.db));
+  }
+
+  /** Unified-diff parser (pure); eval cases validate ranges against a stored case diff. */
+  parseDiff(raw: string): UnifiedDiff {
+    return parseUnifiedDiff(raw);
+  }
+
+  /** Eval cases service (plan 014): drafts and case CRUD; makes no model call. */
+  get evals(): EvalService {
+    return (this._evals ??= new EvalService(this));
   }
 
   get reviewRepo(): ReviewRepository {
