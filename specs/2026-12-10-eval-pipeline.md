@@ -1,6 +1,6 @@
 # Spec: Eval Pipeline — regression evals for a reviewer agent
 Spec ID: SPEC-2026-12-10-eval-pipeline
-Status: approved
+Status: implemented — plans 014–017 built and verified (plan-verifier: no MISSING); verify:l06 34/34; 9 curated cases and live sensitivity runs; homework accepted by the mentor (2026-12-14)
 Supersedes: —
 Date: 2026-12-10 · Packages: server, client (reviewer-core is used as it is: review engine and grounding gate, unchanged) · Sources: L06 homework "Eval Pipeline для DevDigest" (user scenarios, "Можлива реалізація" 1–7, "Перевірка pnpm verify:l06", acceptance criteria, submission checklist); design: hw-design-1-turn-into-eval-case.png, hw-design-2-eval-dashboard.png, hw-design-3-agent-runs-trend.png, hw-design-4-compare-runs.png, hw-design-5-agent-evals-tab.png, hw-design-6-eval-case-modal.png, JSX findings.jsx, screen_agents.jsx, screen_skills.jsx, screen_cizruns.jsx, components2.jsx, chrome.jsx; code: reviews (run executor, diff loader, finding actions), agents (versions, skills), reviewer-core engine and grounding gate, template eval schema and contracts, client FindingCard, AgentEditor, sidebar. The homework names the file `specs/eval-pipeline.md`; the user chose the repo naming rule (`specs/README.md`), so this spec is `specs/2026-12-10-eval-pipeline.md`.
 
