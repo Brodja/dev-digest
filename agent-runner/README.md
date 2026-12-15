@@ -4,9 +4,11 @@ The **DevDigest CI runner** — a standalone CLI that runs a DevDigest review ag
 inside a *target repository's own CI* (GitHub Actions), entirely outside this
 repo's server, its DI graph, and its Postgres instance.
 
-`src/index.ts` is `ncc`-bundled into a single self-contained `dist/index.js`,
-embedded as `.devdigest/runner/index.js` in the exported `devdigest/ci` PR, and
-executed by the target repo's workflow as `node .devdigest/runner/index.js`.
+`src/index.ts` is `ncc`-bundled into `dist/`, embedded as `.devdigest/runner/` in
+the exported `devdigest/ci` PR, and executed by the target repo's workflow as
+`node .devdigest/runner/index.js`. The bundle is ESM: ship `dist/package.json`
+(`{"type":"module"}`) next to `index.js`, or Node fails to load it in a repo whose
+own `package.json` says `"type": "commonjs"`.
 
 ## What it does
 
@@ -61,6 +63,7 @@ Path aliases declared in `agent-runner/tsconfig.json`:
 | `@devdigest/reviewer-core/*` | `../reviewer-core/src/*` |
 | `@devdigest/shared` | `../server/src/vendor/shared/index.ts` |
 | `@devdigest/shared/*` | `../server/src/vendor/shared/*` |
+| `zod`, `zod/*` | `./node_modules/zod` — the contracts import it, and `server/` need not be installed |
 
 If you lift this module onto a fresh branch or repo, bring `reviewer-core/` and
 `server/src/vendor/shared/` along (or re-point the aliases). `pnpm build` (`ncc`)
@@ -84,7 +87,7 @@ artifact, regenerate it with `pnpm build`.
 
 The runner reads these directly from `process.env`. This is the **correct and
 only** channel for secrets here: the bundle runs in someone else's CI, where
-there is no `SecretsProvider` / DI graph to inject from (see `CLAUDE.md`).
+there is no `SecretsProvider` / DI graph to inject from (see `AGENTS.md`).
 
 | Variable | Required | Purpose |
 |----------|----------|---------|
@@ -100,7 +103,7 @@ there is no `SecretsProvider` / DI graph to inject from (see `CLAUDE.md`).
 ¹ Falls back to `pull_request.number` from the event payload if `PR_NUMBER` is unset.
 
 Secrets are never logged and never written to `devdigest-result.json` or any
-posted comment.
+posted comment; error texts pass through `src/redact.ts` before they are logged.
 
 ## Exit codes
 
@@ -123,4 +126,4 @@ leaves this repo, it must preserve every reviewer-core invariant:
 - The posted verdict and exit code come from the **deterministic** gate against
   the manifest's `ci_fail_on`, never the model's self-reported verdict.
 
-See `CLAUDE.md` for the full rationale and `insights/INSIGHTS.md` for gotchas.
+See `AGENTS.md` for the full rationale and `INSIGHTS.md` for gotchas.
