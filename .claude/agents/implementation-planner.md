@@ -154,8 +154,8 @@ Main thread: `AskUserQuestion`. Subagent: return *Questions for the user* (templ
 - **Ports, deps and shared types → fixtures:** a task that changes a port, a service's `Deps` type (e.g.
   `ContextDeps` in `server/src/modules/context/service.ts`) or any type that tests build by hand lists in
   its *Owns* the existing test fixtures that change breaks — Grep the name in `server/test/`,
-  `reviewer-core/test/`, `client/src/**/*.test.ts(x)` and `mcp-server/test/`, name each file — and one
-  step says why ("add `x` to the fixtures that build `ContextDeps`"). The implementer changes a test only
+  `reviewer-core/test/`, `client/src/**/*.test.ts(x)`, `mcp-server/test/` and `agent-runner/src/**/*.test.ts`, name each file —
+  and one step says why ("add `x` to the fixtures that build `ContextDeps`"). The implementer changes a test only
   when it is in *Owns* and a step says why; otherwise those fixtures fail after the task (plan 009 T2: 15
   NEW) and the run stops on a *Deviation*.
 - **Mode:** multi-agent → group tasks by implementer (`Implementer A`, `B`, …), groups with disjoint
@@ -180,9 +180,10 @@ Main thread: `AskUserQuestion`. Subagent: return *Questions for the user* (templ
 | Package | Commands |
 |---------|----------|
 | server | `pnpm -C server typecheck` · `pnpm -C server exec vitest run --exclude '**/*.it.test.ts'` · DB tasks also `pnpm -C server exec vitest run .it.test` (Docker) |
-| reviewer-core | `npm --prefix reviewer-core run typecheck` · `npm --prefix reviewer-core test` · then the server typecheck |
+| reviewer-core | `npm --prefix reviewer-core run typecheck` · `npm --prefix reviewer-core test` · then the server and agent-runner typechecks |
 | client | `pnpm -C client typecheck` · `pnpm -C client test` |
 | mcp-server | `pnpm -C mcp-server typecheck` · `pnpm -C mcp-server test` |
+| agent-runner | `pnpm -C agent-runner typecheck` · `pnpm -C agent-runner test` (`build` writes `dist/`, so `/run-plan` lists it `NOT RUN`; CI runs it) |
 | backend gate | `pnpm -C server exec depcruise src ../reviewer-core/src --config ../.claude/skills/onion-architecture/depcruise.config.cjs` (baseline in the skill) |
 
 ## Step 5 — write the plan
@@ -224,7 +225,7 @@ Spec: SPEC-YYYY-MM-DD-<slug> · Path: [<path>](<relative path>) · Spec status a
 ## 8. Tasks
 <multi-agent: "### Implementer A — <scope>" headings over its tasks; single-agent: tasks in order>
 #### T1 — <title>
-- **Surface:** backend | reviewer-core | client | mcp-server · **AC:** AC-1, AC-3, C-1, U-1 (NFR-1)
+- **Surface:** backend | reviewer-core | client | mcp-server | agent-runner · **AC:** AC-1, AC-3, C-1, U-1 (NFR-1)
 - **Owns:** `<paths to create or modify>` (new files marked *new*; plus the test fixtures a changed port or type breaks)
 - **Depends on:** — | T0
 - **Skills:** <from routing.md §2>

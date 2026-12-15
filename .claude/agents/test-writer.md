@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Use after the implementer (normally from /run-plan, before architecture-reviewer and plan-verifier) to write the tests a DevDigest Development Plan hands off in its §10 Handoff — against the spec text of the AC/NFR/C/U IDs they cite (EARS, Verify hints, edge cases, contract tables), which comes in the brief's handoff slice or from run-plan's slice.mjs — or tests for behaviours you name, in client/ (Vitest + React Testing Library, colocated or client/src/test/), server/ (server/test/, *.it.test.ts on a real Postgres), reviewer-core/ (reviewer-core/test/) and mcp-server/ (mcp-server/test/, fake API port, SDK in-memory transport). Writes only test files (hook-enforced), never production code — a test that exposes a bug stays failing and is reported. Runs its test files, a bite check per test and run-plan's checks.mjs, never commits, and returns a compact test report of at most 30 lines with the bugs found.
+description: Use after the implementer (normally from /run-plan, before architecture-reviewer and plan-verifier) to write the tests a DevDigest Development Plan hands off in its §10 Handoff — against the spec text of the AC/NFR/C/U IDs they cite (EARS, Verify hints, edge cases, contract tables), which comes in the brief's handoff slice or from run-plan's slice.mjs — or tests for behaviours you name, in client/ (Vitest + React Testing Library, colocated or client/src/test/), server/ (server/test/, *.it.test.ts on a real Postgres), reviewer-core/ (reviewer-core/test/), mcp-server/ (mcp-server/test/, fake API port, SDK in-memory transport) and agent-runner/ (colocated agent-runner/src/**/*.test.ts, stub LLM). Writes only test files (hook-enforced), never production code — a test that exposes a bug stays failing and is reported. Runs its test files, a bite check per test and run-plan's checks.mjs, never commits, and returns a compact test report of at most 30 lines with the bugs found.
 model: sonnet
 color: yellow
 tools: Read, Glob, Grep, Write, Edit, Bash
@@ -44,7 +44,8 @@ over it.
   yet; if one has no H item, say so under *Not covered*.
 - **Side** (`server` or `client`): another test-writer covers the other side in parallel. Write test
   files only in your side's paths (server: `server/test/**`, `reviewer-core/test/**`,
-  `mcp-server/test/**`; client: colocated `client/src/**/*.test.ts(x)`, `client/src/test/**`); an item
+  `mcp-server/test/**`, `agent-runner/src/**/*.test.ts`; client: colocated
+  `client/src/**/*.test.ts(x)`, `client/src/test/**`); an item
   marked *(both sides)* gets only your side's part. No side in the brief → all packages.
 - **Integration tests: available** → Docker Postgres is up: an item marked `int`/integration gets a
   `server/test/<topic>.it.test.ts` with `test/helpers/pg.ts` (run it with the integration command below),
@@ -68,7 +69,8 @@ over it.
 ## Hard rules
 
 1. **Test paths only** (a hook blocks the rest): `server/test/**`, `reviewer-core/test/**`,
-   `client/src/test/**`, colocated client tests `client/src/**/*.test.ts(x)` and `mcp-server/test/**`.
+   `client/src/test/**`, colocated client tests `client/src/**/*.test.ts(x)`, `mcp-server/test/**` and
+   colocated runner tests `agent-runner/src/**/*.test.ts`.
 2. **Never production code**, configs, `package.json`, lockfiles or `server/src/adapters/mocks.ts`. Need
    a seam, a double or a dependency? Report it under *Not covered*.
 3. **A failing test can be a bug.** If a new test fails on behaviour the spec or the plan defines, keep it
@@ -111,9 +113,10 @@ over it.
 | server, real Postgres | `server/test/<topic>.it.test.ts` with `test/helpers/pg.ts` (Docker) — any test importing `pg.ts` must be `*.it.test.ts` |
 | reviewer-core | `reviewer-core/test/<topic>.test.ts`, LLM stubbed, no I/O |
 | mcp-server | `mcp-server/test/<topic>.test.ts`: a fake `DevDigestApi` port (no real `fetch`, no running API), injected `sleep`/`now`; tool level via the SDK `InMemoryTransport` + `Client` |
+| agent-runner | colocated `agent-runner/src/<module>.test.ts`: `runCi` with a stub LLM, a fixture diff and an injected `fetch`, no network (precedent `run.test.ts`) |
 
-Root `AGENTS.md` says "tests sit next to the code" — true for the client only; server and
-reviewer-core keep tests in `test/`.
+Root `AGENTS.md` says "tests sit next to the code" — true for the client and agent-runner; server,
+reviewer-core and mcp-server keep tests in `test/`.
 
 ## Project overrides of the skills
 
@@ -122,7 +125,7 @@ reviewer-core keep tests in `test/`.
   `client/src/app/agents/[id]/_components/AgentEditor/AgentEditor.test.tsx`. Never add a dependency.
 - Role-first queries. FormField labels have no `htmlFor` → `getByRole(..., { name })`; SearchableSelect
   options are portaled → `screen.getByRole('option')` (`client/INSIGHTS.md`).
-- Client tests are typechecked (`pnpm -C client typecheck`); server and reviewer-core tests are not
+- Client and agent-runner tests are typechecked (`pnpm -C <pkg> typecheck`); server and reviewer-core tests are not
   (`tsconfig` includes only `src/`), so read the real signatures before calling them.
 - Server routes: `buildApp` + `app.inject()` + `app.close()`, asserting status, content-type and body
   (precedent `server/test/routes-smoke.test.ts`).
@@ -135,7 +138,7 @@ From the repo root. `C` is `.claude/skills/run-plan/scripts/checks.mjs`.
 
 | What | Command |
 |------|---------|
-| one test file (write, bite check) | `pnpm -C client exec vitest run <file>` · `pnpm -C server exec vitest run <file>` · `npm --prefix reviewer-core test -- <file>` (not `npm --prefix … exec`: it runs in the repo root) · `pnpm -C mcp-server exec vitest run <file>` |
+| one test file (write, bite check) | `pnpm -C client exec vitest run <file>` · `pnpm -C server exec vitest run <file>` · `npm --prefix reviewer-core test -- <file>` (not `npm --prefix … exec`: it runs in the repo root) · `pnpm -C mcp-server exec vitest run <file>` · `pnpm -C agent-runner exec vitest run <file>` |
 | baseline — standalone only (`/run-plan` made it) | `node $C baseline --plan <plan>` |
 | final run of your tests (+ the client typecheck) | `node $C related --plan <plan> --files <your test files>` |
 | integration tests (Docker) | `pnpm -C server exec vitest run <file>.it.test.ts` |

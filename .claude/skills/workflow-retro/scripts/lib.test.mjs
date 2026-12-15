@@ -149,6 +149,19 @@ describe('helpers', () => {
   });
 });
 
+describe('check logs of /run-plan', () => {
+  test('agent-runner logs are counted like the other packages', () => {
+    const baseline = { packages: { 'agent-runner': { vitest: { keys: ['old'] } } } };
+    const logs = [
+      { name: '2026-12-15T10-agent-runner-typecheck.log', failures: [] },
+      { name: '2026-12-15T11-agent-runner-typecheck.log', failures: [] },
+      { name: '2026-12-15T11-agent-runner-vitest.json', failures: ['old', 'new'] },
+    ];
+    const rp = analyzeRunPlan({ state: { nnn: '018' }, logs, baseline, spec: '', plan: '' });
+    assert.deepEqual([rp.checkRuns, rp.newTotal], [2, 1]);
+  });
+});
+
 describe('retro 007: per-plan AC and bite checks', () => {
   const plan = fs.readFileSync(path.join(FIX, 'repo', 'docs', 'plans', '007-fixture.md'), 'utf8');
   const spec = fs.readFileSync(path.join(FIX, 'repo', 'server', 'specs', '2026-12-01-fixture.md'), 'utf8');

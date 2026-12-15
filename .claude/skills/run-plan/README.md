@@ -99,6 +99,9 @@ node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-pla
 
 ## Changelog
 
+- **1.3.2** (2026-12-15) — `agent-runner` is a known package: typecheck and tests in `checks.mjs`, tests
+  (`agent-runner/src/**/*.test.ts`) with the server side, its `INSIGHTS.md` allowed by `owns --allow-tests`.
+  A `reviewer-core` change also checks `agent-runner`. Its `build` in §9 stays `NOT RUN` (not read-only).
 - **1.3.1** (2026-12-04) — From pr-self-review: `notRunnable` also refuses a §9 depcruise line that writes a
   file (`--output-to`, `--output-to=`, `-f`, `-f<file>`); before, only git writes were blocked.
 - **1.3.0** (2026-12-04) — Retro of plans 008 and 009 ([ledger](../../../docs/retros/ledger.md)):
