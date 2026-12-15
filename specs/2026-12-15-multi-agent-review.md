@@ -321,7 +321,10 @@ Feature A merges first. Feature B then updates from `main`, resolves conflicts o
 | `server/src/modules/index.ts` | each feature adds only its own import and entry |
 | `server/src/platform/container.ts` | each feature adds only its own lines |
 | `server/src/vendor/shared/` and `client/src/vendor/shared/` | A changes only the three modules above; it does not touch `eval-ci.ts`, `findings.ts` or `trace.ts`. B changes `eval-ci.ts` and what its own spec names, after A is merged where the module is one of A's |
-| `server/src/db/migrations/` | A generates its migration first, after `0016`. B generates its own only after it has updated from the merged `main`. Nobody edits a generated file |
+| `server/src/db/migrations/` | A generates its migration after `0016`. B may commit its own migration on its own branch. After B updates from the merged `main` with A, it deletes that migration's SQL file, its snapshot and its journal entry, takes `main` as it is, and generates the migration again on top of A's. Only this new one reaches `main`. The database of B's worktree is then created anew. Nobody edits a migration that is already in `main` |
+| `server/src/adapters/mocks.ts` | B changes only `MockGitHubClient`. A does not touch the file and keeps its own stubs in its tests |
+| `server/INSIGHTS.md`, `client/INSIGHTS.md` | both features only add lines at the end. On a conflict the lines of both stay |
+| `docs/plans/` | plan numbers: A takes 018 and 019, B takes 020, 021 and 022 |
 | `client/messages/en/shell.json`, `client/src/components/app-shell/helpers.ts` | no change: the labels and active keys of both pages exist |
 
 What B can rely on after the merge of A:
@@ -376,6 +379,7 @@ none — the user answered Q1 on 2026-12-15; see *Clarifications*.
 - 2026-12-15 — Scope → the user: non-goals `ci/` and `agent-runner/`, Agent Performance, Memory, Compose review, grounding gate changes; A merges first; separate sections for the boundaries with B and for the check commands; up to ~25 ACs, without extras → Non-goals, Boundaries, Check commands
 - 2026-12-15 — Q1: 26 ACs — one plan or two? → the user: «Q1: A — два плани (P1 API, P2 екрани).» → Phases
 - 2026-12-15 — Approval → the user: «Спеку A перевірив і затверджую.» → Status, including D1…D14 below
+- 2026-12-15 — Boundaries, after the review of spec B; only Boundaries changed, no behaviour, so the spec stays `approved` → the user: «B може закомітити свою міграцію у власній гілці. Після оновлення від main з A вона видаляє її файл, snapshot і запис у журналі, бере main як є і генерує міграцію заново поверх міграції A. У main потрапляє лише ця, нова. Базу worktree B після цього створюємо заново. Жодну міграцію, яка вже є в main, ніхто не редагує.»; «server/src/adapters/mocks.ts — B змінює лише MockGitHubClient; A файл не чіпає, свої заглушки тримає в тестах; server/INSIGHTS.md і client/INSIGHTS.md — обидві лише дописують рядки в кінець; при конфлікті лишаємо рядки обох; номери планів: A — 018 і 019, B — 020, 021, 022.» → Boundaries
 - 2026-12-15 — Derived (spec-creator, not in the user's list; accepted with the approval):
   - D1 The launch extends the existing `POST /pulls/:id/review` with `agentIds`, as the lab asks; the `agentId` and `all` requests stay as they are and create no multi-agent run → AC-1, NFR-2.
   - D2 Chained overlaps form one group; the limits L-1…L-4 → AC-8.
