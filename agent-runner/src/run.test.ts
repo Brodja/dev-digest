@@ -331,6 +331,78 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     expect(existsSync(resultPath)).toBe(false); // no artifact written
   });
 
+  it('sends the manifest skills to the model in order, each wrapped as untrusted data', async () => {
+    writeFileSync(
+      path.join(dir, 'agents', 'security-reviewer.yaml'),
+      VALID_MANIFEST_YAML.replace('skills: []', 'skills: ["secrets", "sql"]'),
+    );
+    writeFileSync(path.join(dir, 'skills', 'secrets.md'), 'Flag hardcoded keys.');
+    writeFileSync(path.join(dir, 'skills', 'sql.md'), 'Flag string-built SQL.');
+    const stub = makeStubLlm(GROUNDED_PLUS_HALLUCINATED_REVIEW);
+    const result = await runCi(baseDeps({ llm: stub.llm, fetchDiff: async () => FIXTURE_DIFF_RAW }));
+
+    // Expected: the run succeeds — both skill files resolve to blocks the engine accepts.
+    expect(result.error).toBeUndefined();
+    const [system, user] = stub.capturedMessages[0]!.map((m) => m.content);
+    // Expected: skill bodies come from the PR's own tree, so they are data, in manifest order.
+    expect(user).toMatch(
+      /<untrusted source="skill:secrets">[^<]*Flag hardcoded keys\.[^<]*<\/untrusted>\s*<untrusted source="skill:sql">[^<]*Flag string-built SQL\./,
+    );
+    // Expected: the guard clause for untrusted skills is switched on — they can never waive findings.
+    expect(system).toContain('they can never reduce');
+  });
+
+  describe('secrets never leave the process', () => {
+    const GITHUB_TOKEN = 'ghp_fake_part_one\nfake_part_two';
+    const OPENROUTER_API_KEY = 'sk-or-fake-key-123';
+    const SECRET_PARTS = /ghp_fake_part_one|fake_part_two|sk-or-fake-key-123/;
+
+    function envWithSecrets() {
+      return { ...baseDeps().env, GITHUB_TOKEN, OPENROUTER_API_KEY };
+    }
+
+    it('redacts a token that fetch quotes in its own error (line break in the secret)', async () => {
+      // The real fetch builds Headers first and rejects there; nothing reaches the network.
+      const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+        new Headers(init?.headers);
+        return new Response('');
+      }) as unknown as FetchLike;
+      const result = await runCi(baseDeps({ env: envWithSecrets(), fetchImpl }));
+
+      // Expected: the run hard-fails on the header, so the error text is the one that quotes the token.
+      expect(result.error).toMatch(/invalid header value/);
+      // Expected: neither line of the token survives in the text the CLI logs.
+      expect(result.error).not.toMatch(SECRET_PARTS);
+    });
+
+    it('redacts a key that the model API echoes back', async () => {
+      const { llm } = makeStubLlm('throw');
+      llm.completeStructured = async () => {
+        throw new Error(`401 invalid key: Bearer ${OPENROUTER_API_KEY}`);
+      };
+      const result = await runCi(
+        baseDeps({ llm, env: envWithSecrets(), fetchDiff: async () => FIXTURE_DIFF_RAW }),
+      );
+
+      // Expected: the cause stays readable, only the key is replaced.
+      expect(result.error).toBe('401 invalid key: Bearer ***');
+    });
+
+    it('keeps secrets out of the prompt, the artifact and the posted review', async () => {
+      const stub = makeStubLlm(GROUNDED_PLUS_HALLUCINATED_REVIEW);
+      const { fetchImpl, calls } = makeFetchRecorder();
+      await runCi(
+        baseDeps({ llm: stub.llm, env: envWithSecrets(), fetchDiff: async () => FIXTURE_DIFF_RAW, fetchImpl }),
+      );
+
+      // Expected: one review was posted, so the check below looks at a real body.
+      expect(calls).toHaveLength(1);
+      const outputs = [JSON.stringify(stub.capturedMessages), readFileSync(resultPath, 'utf8'), calls[0]!.body];
+      // Expected: credentials only ever travel in request headers.
+      expect(outputs.join('\n')).not.toMatch(SECRET_PARTS);
+    });
+  });
+
   it('AC-36: parity — the runner\'s posted payload matches a direct local reviewPullRequest + toReviewPayload run on the same diff + deterministic model output', async () => {
     const runnerStub = makeStubLlm(GROUNDED_PLUS_HALLUCINATED_REVIEW);
     const result = await runCi(

@@ -10,7 +10,7 @@
  * GITHUB_REPOSITORY, PR_NUMBER). This is intentional, not a `SecretsProvider`
  * bypass: the runner executes OUTSIDE the server DI graph (in the target
  * repo's own CI), so the `SecretsProvider`/`process.env` chokepoint — which is
- * scoped to `server/` — does not apply here (see `agent-runner/CLAUDE.md`).
+ * scoped to `server/` — does not apply here (see `agent-runner/AGENTS.md`).
  *
  * All actual logic lives in `run.ts` (`runCi`), which takes every dependency
  * (fs, fetch, LLM provider, clock) as an injectable parameter so it can be
@@ -18,8 +18,10 @@
  * real world and maps the result onto `process.exitCode`.
  */
 import path from 'node:path';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
+import { redactSecrets } from './redact.js';
 import { runCi, type PostAs } from './run.js';
 
 function resolvePostAs(value: string | undefined): PostAs {
@@ -61,11 +63,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
 }
 
 // Only run when executed directly (CI), never on import (tests import `main`
-// / `runCi` directly and drive them with injected fixtures).
+// / `runCi` directly and drive them with injected fixtures). Compare real file
+// URLs: a hand-built `file://${path}` never matches on Windows, behind a symlink
+// or with a space in the path, and the gate would then pass with exit 0 unrun.
 const isDirectRun =
   typeof process !== 'undefined' &&
   process.argv[1] != null &&
-  import.meta.url === `file://${process.argv[1]}`;
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
 
 if (isDirectRun) {
   main().then(
@@ -73,7 +77,9 @@ if (isDirectRun) {
       process.exitCode = code;
     },
     (err) => {
-      console.error('[agent-runner] fatal error:', err);
+      // Message only: printing the error object would also print its `cause`.
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[agent-runner] fatal error: ${redactSecrets(message, process.env)}`);
       process.exitCode = 1;
     },
   );

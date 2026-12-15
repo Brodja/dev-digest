@@ -2,12 +2,13 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import type { LLMProvider, GitHubReviewPayload, CiResultArtifact } from '@devdigest/shared';
 import { reviewPullRequest, toReviewPayload, gateTriggered, countBlockers } from '@devdigest/reviewer-core';
 import { loadManifest } from './manifest.js';
-import { loadSkillBodies } from './skills.js';
+import { loadSkills } from './skills.js';
 import { resolvePrContext, type CiEnv } from './context.js';
 import { parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
 import { fetchPrDiff, postGithubReview, postPrComment, type FetchLike } from './github.js';
 import { buildResultArtifact } from './artifact.js';
 import { RunnerError } from './errors.js';
+import { redactSecrets } from './redact.js';
 
 /**
  * `runCi` — the runner's single orchestration entry point (T8). Mirrors the
@@ -91,7 +92,7 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
   try {
     // 1. Load + validate the manifest BEFORE it is used for anything (AC-20).
     const manifest = loadManifest(deps.devdigestDir, { readFile, readDir });
-    const skills = loadSkillBodies(deps.devdigestDir, manifest.skills, readFile);
+    const skills = loadSkills(deps.devdigestDir, manifest.skills, readFile);
 
     // 2. Resolve CI context (PR number/title/body/repo) from env + event payload.
     const ctx = resolvePrContext(deps.env, readFile);
@@ -166,8 +167,9 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
     };
   } catch (err) {
     // Hard-fail (Q5): non-zero exit, nothing posted, no artifact, no synthetic
-    // review skeleton — regardless of which stage above threw.
+    // review skeleton — regardless of which stage above threw. The text is
+    // redacted: some HTTP errors quote the Authorization header (see redact.ts).
     const message = err instanceof Error ? err.message : String(err);
-    return { exitCode: 1, artifact: null, posted: null, error: message };
+    return { exitCode: 1, artifact: null, posted: null, error: redactSecrets(message, deps.env) };
   }
 }
