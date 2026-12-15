@@ -5,7 +5,7 @@ Flow: add repo → clone + index → import PRs → run agent review → grounde
 
 ## Stack & layout
 
-Five **independent** packages — not a workspace: each has its own lockfile and `node_modules`.
+Six **independent** packages — not a workspace: each has its own lockfile and `node_modules`.
 
 | Dir | Package | Stack | PM | Port |
 |-----|---------|-------|----|------|
@@ -14,6 +14,7 @@ Five **independent** packages — not a workspace: each has its own lockfile and
 | `reviewer-core/` | `@devdigest/reviewer-core` | pure review engine: diff → prompt → LLM → findings | npm | — |
 | `e2e/` | `@devdigest/e2e` | Vercel agent-browser flows (**not Playwright**) | npm | — |
 | `mcp-server/` | `@devdigest/mcp-server` | stdio MCP adapter over the API (`.mcp.json`; not started by `dev.sh`) | pnpm | — |
+| `agent-runner/` | `@devdigest/agent-runner` | CI runner CLI: reviewer-core in the target repo's GitHub Actions (ncc → `dist/`, git-ignored) | pnpm | — |
 
 Shared: TypeScript 5.9 (`strict` + `noUncheckedIndexedAccess`), Zod 3, Vitest 2, pnpm 10. CI runs on Node 22.
 
@@ -33,9 +34,10 @@ Postgres only: `docker compose up -d` from the repo root.
 | reviewer-core | — | `npm test` | `npm run typecheck` |
 | e2e | — | `npm run e2e:hermetic` | `npm run typecheck` |
 | mcp-server | `pnpm -C mcp-server start` | `pnpm -C mcp-server test` | `pnpm -C mcp-server typecheck` |
+| agent-runner | — (`pnpm -C agent-runner build`) | `pnpm -C agent-runner test` | `pnpm -C agent-runner typecheck` |
 
-- Server typecheck compiles `reviewer-core/src`, so it needs `reviewer-core/node_modules` (`npm ci` there first).
-- Before finishing: run test + typecheck for every package you changed (a `reviewer-core` change → check the server too), then run `/engineering-insights`.
+- Server and agent-runner typecheck compile `reviewer-core/src`, so they need `reviewer-core/node_modules` (`npm ci` there first).
+- Before finishing: run test + typecheck for every package you changed (a `reviewer-core` change → check the server and agent-runner too), then run `/engineering-insights`.
 
 ## Naming
 
@@ -46,7 +48,7 @@ Postgres only: `docker compose up -d` from the repo root.
 
 ## Do not touch
 
-- Lockfiles (`pnpm-lock.yaml`, `package-lock.json`) — change only via that package's own manager; never npm in client/server/mcp-server, never pnpm in reviewer-core/e2e.
+- Lockfiles (`pnpm-lock.yaml`, `package-lock.json`) — change only via that package's own manager; never npm in client/server/mcp-server/agent-runner, never pnpm in reviewer-core/e2e.
 - `server/src/db/migrations/**` — generated and already applied; see `server/AGENTS.md`.
 - `.env`, `.env.local`, `~/.devdigest/secrets.json` — secrets: don't read, print, or commit.
 - `server/clones/` — runtime checkouts of imported repos (git-ignored; includes a copy of this repo — not our source).
@@ -58,6 +60,6 @@ Postgres only: `docker compose up -d` from the repo root.
 
 - [README.md](README.md) — architecture, quick start, roadmap · [TESTING.md](TESTING.md) — test strategy, CI map.
 - [docs/agent-prompts/](docs/agent-prompts/README.md) — reviewer agent prompts and their conventions.
-- Every package has `AGENTS.md` (its `CLAUDE.md` is a one-line `@AGENTS.md` import, so it loads when you work there; edit `AGENTS.md`), `README.md`, `docs/`, `INSIGHTS.md`; client, server, reviewer-core and mcp-server also have `specs/` (one-package feature specs).
+- Every package has `AGENTS.md` (its `CLAUDE.md` is a one-line `@AGENTS.md` import, so it loads when you work there; edit `AGENTS.md`), `README.md`, `docs/` (not agent-runner), `INSIGHTS.md`; client, server, reviewer-core and mcp-server also have `specs/` (one-package feature specs).
 - [specs/](specs/README.md) — cross-package feature specs and the rules for every spec (name, ID, status); written by the `spec-creator` agent.
 - Before working in a package, read its `INSIGHTS.md`.

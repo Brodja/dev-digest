@@ -33,6 +33,7 @@ const PACKAGES = {
   server: { pm: 'pnpm', tests: true },
   client: { pm: 'pnpm', tests: true },
   'mcp-server': { pm: 'pnpm', tests: true },
+  'agent-runner': { pm: 'pnpm', tests: true },
   e2e: { pm: 'npm', tests: false },
 };
 const ORDER = Object.keys(PACKAGES);
@@ -273,7 +274,8 @@ switch (cmd) {
       const top = f.split('/')[0];
       if (PACKAGES[top]) byPkg.set(top, [...(byPkg.get(top) ?? []), f.slice(top.length + 1)]);
     }
-    if (byPkg.has('reviewer-core') && !byPkg.has('server')) byPkg.set('server', []); // server typecheck compiles reviewer-core/src
+    // the server and agent-runner typechecks compile reviewer-core/src
+    if (byPkg.has('reviewer-core')) for (const p of ['server', 'agent-runner']) if (!byPkg.has(p)) byPkg.set(p, []);
     const summary = [...byPkg].filter(([, fs2]) => fs2.length).map(([p, fs2]) => `${p} ${fs2.length}`).join(', ');
     console.log(`checks related · run ${ctx.id} · ${code.length} changed file${code.length === 1 ? '' : 's'}${summary ? ` (${summary})` : ''}`);
     if (!byPkg.size) {

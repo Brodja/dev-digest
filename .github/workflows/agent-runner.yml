@@ -1,0 +1,74 @@
+# agent-runner suite — the CI runner CLI (@devdigest/agent-runner).
+# Hermetic: stub LLM, fixture diff, no network, no keys. Uses pnpm.
+#
+# The runner compiles reviewer-core and the shared contracts as TS source (tsconfig
+# aliases), so both are in the path filter. reviewer-core is installed too (its
+# `openai` import resolves from its own node_modules); server/ is NOT installed:
+# `zod` for the contracts comes from agent-runner/node_modules.
+#
+# The smoke step runs the real bundle with no .devdigest folder: it must fail loudly.
+# A bundle that exits 0 there did not run at all, and as a PR gate it would pass
+# every review.
+name: agent-runner
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'agent-runner/**'
+      - 'reviewer-core/**'
+      - 'server/src/vendor/shared/**'
+      - '.github/workflows/agent-runner.yml'
+  pull_request:
+    paths:
+      - 'agent-runner/**'
+      - 'reviewer-core/**'
+      - 'server/src/vendor/shared/**'
+      - '.github/workflows/agent-runner.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-runner-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: typecheck + tests + bundle
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent-runner
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: agent-runner/pnpm-lock.yaml
+
+      - run: npm ci
+        working-directory: reviewer-core
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+      - run: pnpm build
+
+      - name: smoke — the bundle without .devdigest exits 1 and says FAILED
+        run: |
+          code=0
+          out=$(node dist/index.js 2>&1) || code=$?
+          echo "$out"
+          echo "exit code: $code"
+          test "$code" -eq 1
+          grep -q FAILED <<< "$out"

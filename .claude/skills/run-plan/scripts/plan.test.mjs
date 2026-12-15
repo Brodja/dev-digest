@@ -9,7 +9,7 @@ import {
   idsIn, hsIn, parseHandoff, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
   ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
   taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides, splitCommand, notRunnable, extraChecks,
-  pathAliases, expandAlias,
+  pathAliases, expandAlias, TEST_PATHS, TEST_SIDES,
 } from './plan.mjs';
 
 const PLAN_REL = 'docs/plans/006-sample-feature.md';
@@ -311,6 +311,11 @@ describe('test-writer sides (retro 006)', () => {
     assert.deepEqual(itemSides(h, plan().tasks), ['server', 'client']);
     assert.deepEqual(handoffSides({ ...plan(), tasks: serverOnly, handoff: [h] }), { server: ['H9'] });
   });
+  test('agent-runner code and its colocated tests belong to the server side', () => {
+    const runner = [{ id: 'T1', ids: ['AC-1'], owns: ['agent-runner/src/run.ts'] }];
+    assert.deepEqual(itemSides({ id: 'H1', text: 'unit — x', ids: ['AC-1'] }, runner), ['server']);
+    assert.match(TEST_SIDES.server.tests, /agent-runner\/src\/\*\*\/\*\.test\.ts/);
+  });
   test('an unknown side throws', () => {
     assert.throws(() => sliceHandoff(plan(), spec(), meta, { side: 'e2e' }), /unknown side 'e2e'/);
   });
@@ -415,9 +420,19 @@ describe('owned paths', () => {
   });
   test('--allow-tests also lets a package INSIGHTS.md append through, and only that (retro 009)', () => {
     const { tasks } = plan();
-    const changed = ['server/INSIGHTS.md', 'client/INSIGHTS.md', 'reviewer-core/INSIGHTS.md', 'mcp-server/INSIGHTS.md', 'server/src/INSIGHTS.md', 'docs/INSIGHTS.md', 'INSIGHTS.md', 'server/src/other.ts'];
+    const changed = ['server/INSIGHTS.md', 'client/INSIGHTS.md', 'reviewer-core/INSIGHTS.md', 'mcp-server/INSIGHTS.md', 'agent-runner/INSIGHTS.md', 'server/src/INSIGHTS.md', 'docs/INSIGHTS.md', 'INSIGHTS.md', 'server/src/other.ts'];
     assert.deepEqual(untraced(changed, tasks, { allowTests: true }), ['server/src/INSIGHTS.md', 'docs/INSIGHTS.md', 'INSIGHTS.md', 'server/src/other.ts']);
     assert.equal(untraced(changed, tasks).length, changed.length, 'without --allow-tests every one is untraced');
+  });
+  test('--allow-tests lets agent-runner tests through, not its code', () => {
+    const changed = ['agent-runner/src/run.test.ts', 'agent-runner/src/ci/x.test.ts', 'agent-runner/src/run.ts', 'agent-runner/vitest.config.ts'];
+    assert.deepEqual(untraced(changed, [], { allowTests: true }), ['agent-runner/src/run.ts', 'agent-runner/vitest.config.ts']);
+  });
+  test('TEST_PATHS equals the list in the agent-guard hook', () => {
+    const guard = readFileSync(new URL('../../../hooks/agent-guard.mjs', import.meta.url), 'utf8');
+    const block = guard.match(/const TEST_PATHS = \[([\s\S]*?)\n\];/)[1];
+    const hook = block.split(/\r?\n/).map((l) => l.trim().match(/^(\/.*\/),/)?.[1]).filter(Boolean);
+    assert.deepEqual(TEST_PATHS.map(String), hook);
   });
   test('groups: disjoint ok; an overlap or a cross-group dependency is named', () => {
     const { tasks } = plan();
@@ -427,8 +442,9 @@ describe('owned paths', () => {
     const dep = tasks.map((t) => (t.id === 'T3' ? { ...t, dependsOn: ['T1'] } : t));
     assert.match(groupsDisjoint(dep).conflicts[0], /T3 \(B\) depends on T1 \(A\)/);
   });
-  test('packages in check order; reviewer-core adds server', () => {
-    assert.deepEqual(packagesOf(['client/src/x.ts', 'reviewer-core/src/y.ts', 'docs/z.md']), ['reviewer-core', 'server', 'client']);
+  test('packages in check order; reviewer-core adds server and agent-runner', () => {
+    assert.deepEqual(packagesOf(['client/src/x.ts', 'reviewer-core/src/y.ts', 'docs/z.md']), ['reviewer-core', 'server', 'client', 'agent-runner']);
+    assert.deepEqual(packagesOf(['e2e/run.ts', 'agent-runner/src/run.ts']), ['agent-runner', 'e2e']);
   });
 });
 

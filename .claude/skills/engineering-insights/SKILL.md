@@ -1,13 +1,14 @@
 ---
 name: engineering-insights
-description: "Reads and appends to the per-package INSIGHTS.md logs of this repo (client, server, reviewer-core, e2e, mcp-server). Use at the start of any coding, debugging, review or code-explanation task here, once the task is known, to read the INSIGHTS.md of the packages involved; and again when the task is done, before the final report, to append new dated insights with file:line evidence: non-obvious dependencies, fixes (cause → solution), measured facts (numbers, timings, tokens, test results) and surprising findings in the code. Use proactively without being asked; also on /engineering-insights, 'wrap up', 'capture learnings', 'what did we learn'."
-argument-hint: "[client|server|reviewer-core|e2e|mcp-server]"
+description: "Reads and appends to the per-package INSIGHTS.md logs of this repo (client, server, reviewer-core, e2e, mcp-server, agent-runner). Use at the start of any coding, debugging, review or code-explanation task here, once the task is known, to read the INSIGHTS.md of the packages involved; and again when the task is done, before the final report, to append new dated insights with file:line evidence: non-obvious dependencies, fixes (cause → solution), measured facts (numbers, timings, tokens, test results) and surprising findings in the code. Use proactively without being asked; also on /engineering-insights, 'wrap up', 'capture learnings', 'what did we learn'."
+argument-hint: "[client|server|reviewer-core|e2e|mcp-server|agent-runner]"
 ---
 
 # Engineering insights
 
 Each package keeps a short, append-only log of what a future agent could not see by reading the code:
-`client/INSIGHTS.md`, `server/INSIGHTS.md`, `reviewer-core/INSIGHTS.md`, `e2e/INSIGHTS.md`, `mcp-server/INSIGHTS.md`.
+`client/INSIGHTS.md`, `server/INSIGHTS.md`, `reviewer-core/INSIGHTS.md`, `e2e/INSIGHTS.md`, `mcp-server/INSIGHTS.md`,
+`agent-runner/INSIGHTS.md`.
 This skill reads them before the work and adds to them after it. Its instructions hold for the whole task, not only the moment it loads.
 
 ## Which log
@@ -19,6 +20,7 @@ This skill reads them before the work and adds to them after it. Its instruction
 | `reviewer-core/**` | `reviewer-core/INSIGHTS.md` |
 | `e2e/**` | `e2e/INSIGHTS.md` |
 | `mcp-server/**`, `.mcp.json` | `mcp-server/INSIGHTS.md` |
+| `agent-runner/**` | `agent-runner/INSIGHTS.md` |
 
 Several packages → several logs. Root-only work (CI, `docker-compose.yml`, `scripts/`) → the package whose behaviour it changes.
 If invoked with an argument (`/engineering-insights server`), use only that package.

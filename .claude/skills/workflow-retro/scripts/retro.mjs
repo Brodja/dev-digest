@@ -70,7 +70,7 @@ if (args['run-plan']) {
   const logDir = path.join(dir, 'logs');
   const logs = [];
   for (const name of fs.existsSync(logDir) ? fs.readdirSync(logDir).sort() : []) {
-    const pkg = name.match(/-(client|server|reviewer-core|e2e|mcp-server)-/)?.[1];
+    const pkg = name.match(/-(client|server|reviewer-core|e2e|mcp-server|agent-runner)-/)?.[1];
     if (!pkg) continue;
     const file = path.join(logDir, name);
     if (name.endsWith('-vitest.json')) {

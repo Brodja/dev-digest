@@ -17,6 +17,11 @@ describe('surfaces and packages', () => {
     assert.deepEqual(route('mcp-server/src/tools/schemas.ts'), { surface: 'mcp', pkg: 'mcp-server', tags: [], skills: ['zod', 'security'] });
     assert.equal(route('mcp-server/test/tools.test.ts').pkg, 'mcp-server');
   });
+  test('agent-runner is its own surface and package, with zod and security', () => {
+    assert.deepEqual(route('agent-runner/src/manifest.ts'), { surface: 'runner', pkg: 'agent-runner', tags: [], skills: ['zod', 'security'] });
+    assert.deepEqual(route('agent-runner/src/run.test.ts').tags, ['test']);
+    assert.deepEqual([surfaceOf('agent-runner/README.md'), packageOf('agent-runner/README.md')], ['rest', null]);
+  });
   test('docs anywhere are rest with no package', () => {
     assert.deepEqual([surfaceOf('mcp-server/README.md'), packageOf('mcp-server/README.md')], ['rest', null]);
   });
@@ -30,6 +35,9 @@ describe('surfaces and packages', () => {
   });
   test('hard-flag tags still fire', () => {
     assert.ok(route('server/package-lock.json').tags.includes('wrong-lockfile'));
+    assert.ok(route('mcp-server/package-lock.json').tags.includes('wrong-lockfile'));
+    assert.ok(route('agent-runner/package-lock.json').tags.includes('wrong-lockfile'));
+    assert.deepEqual(route('agent-runner/pnpm-lock.yaml').tags, ['lockfile']);
     assert.ok(route('server/src/db/migrations/0000_init.sql').tags.includes('migration-edit'));
     assert.ok(route('server/src/db/migrations/0009_new.sql', '?').tags.includes('migration-new'));
   });

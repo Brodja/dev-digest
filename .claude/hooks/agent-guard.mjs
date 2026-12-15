@@ -171,6 +171,7 @@ const TEST_PATHS = [
   /^client\/src\/test\/.+/,
   /^client\/src\/(.+\/)?[^/]+\.test\.tsx?$/, // colocated client tests: <Name>/<Name>.test.tsx
   /^mcp-server\/test\/.+/,
+  /^agent-runner\/src\/(.+\/)?[^/]+\.test\.ts$/, // colocated, as in client/
 ];
 
 function guardTestWriterFile() {
@@ -182,7 +183,7 @@ function guardTestWriterFile() {
   if (!TEST_PATHS.some((re) => re.test(rel))) {
     block(
       `test-writer may write only test files: server/test/**, reviewer-core/test/**, client/src/test/**, ` +
-        `client/src/**/*.test.ts(x), mcp-server/test/** — refused '${rel}'. Production code, configs and package files are out: report the need instead`,
+        `client/src/**/*.test.ts(x), mcp-server/test/**, agent-runner/src/**/*.test.ts — refused '${rel}'. Production code, configs and package files are out: report the need instead`,
     );
   }
   return allow();

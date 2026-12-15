@@ -112,6 +112,8 @@ rule("test-writer: Write/Edit only test paths", [
   ["test-writer", write(abs("client/src/components/RunCostBadge/RunCostBadge.test.tsx")), 0],
   ["test-writer", write("mcp-server/test/zz-resolve.test.ts"), 0],
   ["test-writer", write("mcp-server/test/helpers/fake-api.ts"), 0],
+  ["test-writer", write("agent-runner/src/zz.test.ts"), 0],
+  ["test-writer", write("agent-runner/src/zz/zz.test.ts"), 0],
 ]);
 
 rule("test-writer: production code, configs and escapes are blocked", [
@@ -125,6 +127,10 @@ rule("test-writer: production code, configs and escapes are blocked", [
   ["test-writer", write("mcp-server/src/domain/zz.test.ts"), 2],
   ["test-writer", edit("mcp-server/package.json"), 2],
   ["test-writer", write("mcp-server/test/../src/server.ts"), 2],
+  ["test-writer", edit("agent-runner/src/run.ts"), 2],
+  ["test-writer", write("agent-runner/test/zz.test.ts"), 2],
+  ["test-writer", edit("agent-runner/package.json"), 2],
+  ["test-writer", write("agent-runner/dist/zz.test.ts"), 2],
 ]);
 
 rule("test-writer: shared denies inside test paths", [

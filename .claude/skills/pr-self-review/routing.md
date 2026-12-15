@@ -16,6 +16,7 @@
 | **client** | `client/**` except `*.md` | `frontend-architecture`, `react-best-practices`, `react-testing-library`; plus `next-best-practices` for `client/src/app/**` |
 | **backend** | `server/**`, `reviewer-core/**` except `*.md` | `onion-architecture` (with its depcruise gate), `fastify-best-practices`, `drizzle-orm-patterns` |
 | **mcp** | `mcp-server/**` except `*.md` | `zod`; layering by `mcp-server/AGENTS.md` (no depcruise gate); deterministic: `pnpm -C mcp-server typecheck` · `test` |
+| **runner** | `agent-runner/**` except `*.md` | `zod`; invariants and secrets by `agent-runner/AGENTS.md` (no depcruise gate); deterministic: `pnpm -C agent-runner typecheck` · `test` · `build` |
 | **e2e** | `e2e/**` except `*.md` | general check only; deterministic: `npm run typecheck` |
 | **rest** | `*.md` anywhere, `.claude/**`, root files | general check only |
 
@@ -29,7 +30,7 @@ On a large surface, apply each skill where it bites. `fastify-best-practices` co
 
 ## 3. Deterministic checks per package
 
-A package is checked when one of its non-`.md` files changed. A `reviewer-core` change also triggers the server typecheck (root `AGENTS.md`). Commands run from the repo root, never `cd <pkg>`: on Windows `cd server` in Git Bash breaks fnm.
+A package is checked when one of its non-`.md` files changed. A `reviewer-core` change also triggers the server and agent-runner checks (root `AGENTS.md`). Commands run from the repo root, never `cd <pkg>`: on Windows `cd server` in Git Bash breaks fnm.
 
 | Package | Commands (from repo root) |
 |---------|---------------------------|
@@ -37,6 +38,7 @@ A package is checked when one of its non-`.md` files changed. A `reviewer-core` 
 | server | `pnpm -C server typecheck` · `pnpm -C server exec vitest run --exclude '**/*.it.test.ts'` (unit only, no Docker) |
 | client | `pnpm -C client typecheck` · `pnpm -C client test` |
 | mcp-server | `pnpm -C mcp-server typecheck` · `pnpm -C mcp-server test` |
+| agent-runner | `pnpm -C agent-runner typecheck` · `pnpm -C agent-runner test` · `pnpm -C agent-runner build` |
 | e2e | `npm --prefix e2e run typecheck` |
 | backend changed | `node .claude/skills/pr-self-review/scripts/depcruise-changed.mjs [base-ref]` |
 
@@ -46,7 +48,7 @@ A package is checked when one of its non-`.md` files changed. A `reviewer-core` 
 |-----|------|--------|
 | `migration-edit` | a modified or deleted `.sql` or `meta/*_snapshot.json` in `server/src/db/migrations/`; `meta/_journal.json` modified **without** a new `.sql` | CRITICAL |
 | `migration-new` | a new file there, and `meta/_journal.json` modified together with a new `.sql` (`db:generate` appends to it) | none — the normal way to change the schema |
-| `wrong-lockfile` | `package-lock.json` in client/server, `pnpm-lock.yaml` in reviewer-core/e2e | CRITICAL |
+| `wrong-lockfile` | `package-lock.json` in client/server/mcp-server/agent-runner, `pnpm-lock.yaml` in reviewer-core/e2e | CRITICAL |
 | `secret-file` | `.env*` (not `.example`), `secrets.json` | CRITICAL |
 | `template-skill` | files of the template skills in `.claude/skills/` | WARNING (do-not-touch) |
 | `generated` | `.next/`, `dist/`, `node_modules/` | WARNING |

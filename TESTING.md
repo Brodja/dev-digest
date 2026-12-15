@@ -1,6 +1,6 @@
 # Testing & CI strategy
 
-DevDigest is four independent packages (no workspace), so testing is organised
+DevDigest is six independent packages (no workspace), so testing is organised
 as **one suite per package**, each with its own CI workflow, runner, and path
 filter. A package's suite runs only when that package (or a package it depends
 on at type-check time) changes.
@@ -31,6 +31,7 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | server-integration | `server/` | integration (real Postgres) | vitest | `server-integration.yml` | **yes** |
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
 | mcp-server | `mcp-server/` | unit (MCP tools, fake API) | vitest | `mcp-server.yml` | no |
+| agent-runner | `agent-runner/` | unit (CI runner, stub LLM + fixture diff) + bundle smoke | vitest | `agent-runner.yml` | no |
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
 
 ## What each suite covers
@@ -91,6 +92,7 @@ No `chat`, no model key.
 cd client        && pnpm test           # + pnpm typecheck
 cd reviewer-core && npm test
 pnpm -C mcp-server test                # + pnpm -C mcp-server typecheck
+pnpm -C agent-runner test              # + typecheck, build (needs reviewer-core/node_modules)
 
 # server — the unit/integration split (see note below)
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker

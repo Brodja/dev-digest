@@ -650,7 +650,7 @@ export function buildSession(main, subs, { roots = [], since, until, prices = {}
 
 // ── .run-plan/<NNN>/ ──────────────────────────────────────────────────────────────────────────
 
-const LOG_RE = /^(.+?)-(client|server|reviewer-core|e2e|mcp-server)-(typecheck\.log|vitest\.json|vitest\.log)$/;
+const LOG_RE = /^(.+?)-(client|server|reviewer-core|e2e|mcp-server|agent-runner)-(typecheck\.log|vitest\.json|vitest\.log)$/;
 
 /** Requirement IDs of a spec: AC-n, NFR-n, C-n, U-n (unique). */
 export function specIds(text) {

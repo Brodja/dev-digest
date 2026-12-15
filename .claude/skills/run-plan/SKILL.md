@@ -3,7 +3,7 @@ name: run-plan
 description: "Runs an approved DevDigest Development Plan (docs/plans/NNN, plan 006+ whose spec is approved) end to end from the main session: preflight gate, one baseline, implementer(s) by the plan's mode (parallel only with disjoint Owns), test-writer on the spec's ACs (one per side, in parallel, when §10 covers server and client), architecture-reviewer in parallel with plan-verifier, a findings checkpoint where the user picks what to fix, at most two fix rounds that re-check only what changed, and an AC/NFR/C/U → task → test summary. Each agent reads only its slice file of the plan (with the §12 decisions) and returns at most 30 lines. Never commits, pushes or merges; spec-creator and implementation-planner run before it, by hand. Run as /run-plan <plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<paths>]."
 disable-model-invocation: true
 argument-hint: "<plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<path>,<path>]"
-version: "1.3.0"
+version: "1.3.2"
 ---
 
 # Run plan — execute an approved Development Plan
@@ -104,8 +104,8 @@ reviewers*, *Insight candidates*.
 
 How many test-writers: `testSides` in state.json (also the preflight `tests` line). Both `server` and
 `client` there → **two test-writers in parallel**, one message, one per side; their test paths are
-disjoint (server: `server/test/**`, `reviewer-core/test/**`, `mcp-server/test/**`; client:
-`client/src/**/*.test.ts(x)`, `client/src/test/**`). One side → one test-writer, no `--side`.
+disjoint (server: `server/test/**`, `reviewer-core/test/**`, `mcp-server/test/**`,
+`agent-runner/src/**/*.test.ts`; client: `client/src/**/*.test.ts(x)`, `client/src/test/**`). One side → one test-writer, no `--side`.
 
 1. Per side: `node $S/slice.mjs <plan> --handoff --side <side> --agent test-writer-<side>` (one
    test-writer: `--handoff --agent test-writer`) · once: `node $S/checks.mjs changed --plan <plan>`.
