@@ -6,6 +6,7 @@ import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, API_BASE } from "../api";
 import { notify } from "../toast";
+import { LOCAL_ERROR_TOAST } from "../mutation-meta";
 import { smartDiffKey } from "./smart-diff";
 import type {
   FindingActionKind,
@@ -15,6 +16,10 @@ import type {
   RunEvent,
   RunSummary,
 } from "@devdigest/shared";
+
+/** Query keys of the multi-agent reads (hooks/multi-agent.ts); invalidated by the run actions here. */
+export const MULTI_AGENT_RUN_KEY = ["multi-agent-run"] as const;
+export const MULTI_AGENT_RUNS_KEY = ["multi-agent-runs"] as const;
 
 // ---- Active (in-flight) runs — server-side source of truth ----
 export interface ActiveRun {
@@ -74,8 +79,14 @@ export function useDeleteRun(prId: string | null | undefined) {
 
 /** Request cancellation of an in-flight run (takes effect at the next step). */
 export function useCancelRun() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (runId: string) => api.post<{ ok: boolean }>(`/runs/${runId}/cancel`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: MULTI_AGENT_RUN_KEY });
+      qc.invalidateQueries({ queryKey: ["pr-active-runs"] });
+      qc.invalidateQueries({ queryKey: ["pr-runs"] });
+    },
   });
 }
 
@@ -119,24 +130,25 @@ export function useCreatePrComment(prId: string | null | undefined) {
   });
 }
 
-// ---- Run a review (all enabled agents or a specific agent) ----
+// ---- Launch one multi-agent review (the ticked agents, in list order) ----
 export interface RunReviewInput {
   prId: string;
-  agentId?: string;
-  all?: boolean;
+  agentIds: string[];
 }
 
 export function useRunReview() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
-      api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
-        ...(agentId ? { agentId } : {}),
-        ...(all ? { all } : {}),
-      }),
+    mutationFn: ({ prId, agentIds }: RunReviewInput) =>
+      api.post<ReviewRunResponse>(`/pulls/${prId}/review`, { agentIds }),
+    // The launching screen shows the error itself.
+    meta: LOCAL_ERROR_TOAST,
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
       qc.invalidateQueries({ queryKey: smartDiffKey(prId) });
+      qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
+      qc.invalidateQueries({ queryKey: MULTI_AGENT_RUNS_KEY });
     },
   });
 }
@@ -161,6 +173,7 @@ export function useFindingAction() {
         reply ? { reply } : undefined,
       ),
     onSuccess: (_d, { prId }) => {
+      qc.invalidateQueries({ queryKey: MULTI_AGENT_RUN_KEY });
       if (prId) {
         qc.invalidateQueries({ queryKey: ["reviews", prId] });
         qc.invalidateQueries({ queryKey: smartDiffKey(prId) });

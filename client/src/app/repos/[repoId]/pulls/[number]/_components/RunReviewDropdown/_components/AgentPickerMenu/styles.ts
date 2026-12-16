@@ -1,0 +1,67 @@
+import type { CSSProperties } from "react";
+import { LIST_MAX_HEIGHT, MENU_WIDTH } from "../../constants";
+
+export const s = {
+  menu: {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    right: 0,
+    width: MENU_WIDTH,
+    background: "var(--bg-elevated)",
+    border: "1px solid var(--border-strong)",
+    borderRadius: 9,
+    boxShadow: "var(--shadow-modal)",
+    padding: 10,
+    zIndex: 40,
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  },
+  warning: {
+    display: "flex",
+    alignItems: "center",
+    gap: 7,
+    fontSize: 12,
+    color: "var(--text-muted)",
+  },
+  headingRow: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+  // The look of SectionLabel; the message itself stays in sentence case.
+  heading: {
+    fontSize: 12,
+    fontWeight: 700,
+    letterSpacing: "0.07em",
+    textTransform: "uppercase",
+    color: "var(--text-muted)",
+  },
+  link: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    fontSize: 12,
+    color: "var(--accent)",
+    cursor: "pointer",
+  },
+  list: { maxHeight: LIST_MAX_HEIGHT, overflowY: "auto", display: "flex", flexDirection: "column" },
+  row: { display: "flex", alignItems: "center", gap: 7, flex: 1, minWidth: 0, minHeight: 32, fontSize: 13 },
+  name: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-primary)" },
+  tag: {
+    fontSize: 10.5,
+    padding: "1px 6px",
+    borderRadius: 4,
+    border: "1px solid var(--border)",
+    color: "var(--text-muted)",
+    flexShrink: 0,
+  },
+  time: { marginLeft: "auto", fontSize: 12, color: "var(--text-muted)", flexShrink: 0 },
+  divider: { height: 1, background: "var(--border)", flexShrink: 0 },
+  error: { fontSize: 12, color: "var(--crit)", overflowWrap: "anywhere" },
+  configure: {
+    display: "flex",
+    alignItems: "center",
+    gap: 7,
+    fontSize: 12.5,
+    color: "var(--text-muted)",
+    textDecoration: "none",
+    paddingTop: 2,
+  },
+} satisfies Record<string, CSSProperties>;

@@ -6,11 +6,16 @@ import messages from "../../../../../../../../messages/en/prReview.json";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
-vi.mock("../../../../../../../lib/hooks/agents", () => ({
-  useAgents: () => ({ data: [{ id: "a1", name: "Security", model: "gpt-4.1", enabled: true }] }),
-}));
-vi.mock("../../../../../../../lib/hooks/reviews", () => ({
-  useRunReview: () => ({ mutateAsync: vi.fn(), isPending: false }),
+vi.mock("@/lib/hooks/multi-agent", () => ({
+  useLaunchMultiAgent: () => ({ launch: vi.fn(), busy: false, error: null }),
+  useAgentPicker: () => ({
+    agents: { isLoading: false, isError: false, data: [] },
+    rows: [],
+    tickedIds: [],
+    toggle: vi.fn(),
+    selectAll: vi.fn(),
+    clear: vi.fn(),
+  }),
 }));
 
 import { RunReviewDropdown } from "./RunReviewDropdown";
@@ -27,7 +32,7 @@ function renderWithIntl(ui: React.ReactElement) {
 
 describe("RunReviewDropdown (smoke)", () => {
   it("renders the trigger label", () => {
-    renderWithIntl(<RunReviewDropdown prId="pr1" />);
+    renderWithIntl(<RunReviewDropdown repoId="r1" prId="pr1" />);
     expect(screen.getByText("Run Review")).toBeInTheDocument();
   });
 });

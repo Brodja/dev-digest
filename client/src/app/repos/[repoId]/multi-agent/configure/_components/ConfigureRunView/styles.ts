@@ -1,0 +1,48 @@
+import type { CSSProperties } from "react";
+
+/** Configure run: 780 px column, centred (frames lab-mar-2, lab-mar-3). */
+export const s = {
+  page: { padding: "28px 32px 44px", maxWidth: 780, margin: "0 auto", display: "flex", flexDirection: "column", gap: 20 },
+  h1: { fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" },
+  subtitle: { fontSize: 13, color: "var(--text-secondary)", marginTop: 4 },
+  step: { display: "flex", flexDirection: "column", gap: 10 },
+  stepHead: { display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, fontWeight: 600 },
+  stepNum: {
+    width: 22,
+    height: 22,
+    borderRadius: "50%",
+    display: "grid",
+    placeItems: "center",
+    fontSize: 12,
+    background: "var(--accent)",
+    color: "#fff",
+    flexShrink: 0,
+  },
+  stepNumMuted: {
+    width: 22,
+    height: 22,
+    borderRadius: "50%",
+    display: "grid",
+    placeItems: "center",
+    fontSize: 12,
+    background: "var(--bg-elevated)",
+    color: "var(--text-muted)",
+    border: "1px solid var(--border)",
+    flexShrink: 0,
+  },
+  stepLabelMuted: { color: "var(--text-muted)" },
+  link: {
+    marginLeft: "auto",
+    background: "none",
+    border: "none",
+    padding: 0,
+    fontSize: 12,
+    color: "var(--accent)",
+    cursor: "pointer",
+  },
+  dashed: { border: "1px dashed var(--border-strong)", borderRadius: 10 },
+  list: { display: "flex", flexDirection: "column", gap: 8 },
+  footer: { display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" },
+  estimate: { fontSize: 12.5, color: "var(--text-secondary)" },
+  error: { fontSize: 12.5, color: "var(--crit)", overflowWrap: "anywhere" },
+} satisfies Record<string, CSSProperties>;
