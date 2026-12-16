@@ -233,20 +233,20 @@ For every repository with an installation, in parallel:
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-5 (rest) | T3, T5 | H7 | — |
-| AC-6 (rest) | T3, T5 | H8 | — |
-| AC-15 | T2, T3, T4, T5 | H1, H4 | — |
-| AC-16 | T2, T3, T5 | H2 | — |
-| AC-17 | T2, T3, T4, T5 | H3 | — |
-| AC-18 | T1, T4, T5 | H4 | — |
-| AC-19 | T1, T4, T5 | H5 | — |
-| AC-20 | T2, T3, T5 | H6 | — |
-| NFR-1 (rest) | T5 | H9 | — |
-| NFR-2 (rest) | T2, T3, T5 | H10 | — |
-| NFR-3 (kept) | T1 | H15, T1 Verify | — |
-| NFR-4 | T1, T2, T4, T5 | H11 | — |
-| C-7 (`last_run`) | T4 | H16 | — |
-| C-8 | T1, T3, T4, T5 | H12 | — |
-| C-9 | T1, T5 | H13 | — |
-| C-11 | T1, T4, T5 | H14 | — |
-| U-3 | T2, T3, T5 | H2 (via AC-16) | — |
+| AC-5 (rest) | T3, T5 | H7 | a0e47b4 |
+| AC-6 (rest) | T3, T5 | H8 | a0e47b4 |
+| AC-15 | T2, T3, T4, T5 | H1, H4 | a0e47b4 |
+| AC-16 | T2, T3, T5 | H2 | a0e47b4 |
+| AC-17 | T2, T3, T4, T5 | H3 | a0e47b4 |
+| AC-18 | T1, T4, T5 | H4 | a0e47b4 |
+| AC-19 | T1, T4, T5 | H5 | a0e47b4 |
+| AC-20 | T2, T3, T5 | H6 | a0e47b4 |
+| NFR-1 (rest) | T5 | H9 | a0e47b4 |
+| NFR-2 (rest) | T2, T3, T5 | H10 | a0e47b4 |
+| NFR-3 (kept) | T1 | H15, T1 Verify | a0e47b4 |
+| NFR-4 | T1, T2, T4, T5 | H11 | a0e47b4 |
+| C-7 (`last_run`) | T4 | H16 | a0e47b4 |
+| C-8 | T1, T3, T4, T5 | H12 | a0e47b4 |
+| C-9 | T1, T5 | H13 | a0e47b4 |
+| C-11 | T1, T4, T5 | H14 | a0e47b4 |
+| U-3 | T2, T3, T5 | H2 (via AC-16) | a0e47b4 |
