@@ -292,14 +292,14 @@ AC-1…AC-20, NFR-1…NFR-4, C-1…C-11, U-1…U-4: §13 of Plans 020 and 021.
 
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-21 | T4 | H1 (unit); manual (stack) lab-ci-2 | — |
-| AC-22 | T1, T4 | H2 (unit); manual (stack) lab-ci-3 | — |
-| AC-23 | T5 | H3 (unit); manual (stack) lab-ci-4 | — |
-| AC-24 | T1, T5 | H4 (unit); manual (stack) lab-ci-5 | — |
-| AC-25 | T1, T2, T6 | H5 (unit); Plan 021 H14; manual (stack) lab-ci-1 | — |
-| AC-26 | T1, T6 | H6 (unit); manual (stack) lab-ci-1 | — |
-| AC-27 | T1, T2, T3 | H7 (unit); manual (stack) CI Runs at 1440 px | — |
-| AC-28 | T1, T2, T3 | H8 (unit); manual (stack) CI Runs at 1440 px | — |
-| NFR-5 | T1, T2, T3, T4, T5, T6 | H9 (unit) | — |
-| NFR-6 | T1, T2, T3, T4, T5, T6 | H10 (unit) | — |
-| U-5 | T2, T3, T6 | H7 (via AC-27), H9 | — |
+| AC-21 | T4 | H1 (unit); manual (stack) lab-ci-2 | 0b55eaf |
+| AC-22 | T1, T4 | H2 (unit); manual (stack) lab-ci-3 | 0b55eaf |
+| AC-23 | T5 | H3 (unit); manual (stack) lab-ci-4 | 0b55eaf |
+| AC-24 | T1, T5 | H4 (unit); manual (stack) lab-ci-5 | 0b55eaf |
+| AC-25 | T1, T2, T6 | H5 (unit); Plan 021 H14; manual (stack) lab-ci-1 | 0b55eaf |
+| AC-26 | T1, T6 | H6 (unit); manual (stack) lab-ci-1 | 0b55eaf |
+| AC-27 | T1, T2, T3 | H7 (unit); manual (stack) CI Runs at 1440 px | 0b55eaf |
+| AC-28 | T1, T2, T3 | H8 (unit); manual (stack) CI Runs at 1440 px | 0b55eaf |
+| NFR-5 | T1, T2, T3, T4, T5, T6 | H9 (unit) | 0b55eaf |
+| NFR-6 | T1, T2, T3, T4, T5, T6 | H10 (unit) | 0b55eaf |
+| U-5 | T2, T3, T6 | H7 (via AC-27), H9 | 0b55eaf |
