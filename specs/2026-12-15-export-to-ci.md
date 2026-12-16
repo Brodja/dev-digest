@@ -115,7 +115,7 @@ Words used below:
 - **AC-13** (US-1) IF GitHub refuses or fails a step of the export, THEN the API shall save no new installation and change no existing one, and shall answer:
   - with status 401, "The GitHub token is invalid or expired";
   - with status 403 or 404, `github_permission_missing` and the permission of the failed step from the table below;
-  - with a timeout, a network error, a rate limit or status 5xx, `github_unavailable` and the reason.
+  - with a timeout, a network error, a rate limit, status 5xx or any other status, `github_unavailable` and the reason.
 
   | Step | Fine-grained token | Classic token |
   |------|--------------------|---------------|
@@ -124,7 +124,7 @@ Words used below:
   | find or open the PR | Pull requests: write | `repo` |
   | read runs and artifacts (AC-20) | Actions: read | `repo` |
 
-  *Verify:* integration — the stub fails each step with 401, 403, 404, 429, 500 and a timeout → the listed code and text; a 403 with a rate limit → `github_unavailable`, not a permission; installations are unchanged.
+  *Verify:* integration — the stub fails each step with 401, 403, 404, 422, 429, 500 and a timeout → the listed code and text; a 403 with a rate limit → `github_unavailable`, not a permission; installations are unchanged.
 - **AC-14** (US-5) WHEN the installations of an agent are read, the API shall return each with the exported agent version, the PR link, the newest CI run of this agent there, and `outdated: true` when the manifest or the skill files generated now differ from those of its last export (C-7).
   *Verify:* integration — right after an export → `false`; after a change of the level, the prompt, a skill's text or the set of active skills → `true`; after the next export → `false` and the new version.
 
@@ -135,6 +135,7 @@ Limits of P1 (they apply as stated; no AC removes them):
 - **L-4** *Edited workflow.* It is committed as typed. The rules of AC-4 hold for the generated text only.
 - **L-5** *Outdated mark.* It compares with the last export, not with what was merged.
 - **L-6** *Less context in CI.* The runner sends the prompt, the skills, the PR title, description and diff. Attached documents, repo intelligence and the PR intent are not exported, so a CI review can differ from a studio review.
+- **L-7** *Very large PRs.* GitHub does not return a diff of more than 20 000 lines, so on such a PR every agent is `failed` (AC-2). This includes an update PR with a much changed runner, although it changes only DevDigest files (AC-3).
 
 ### P2 — Results API
 
@@ -374,7 +375,7 @@ API fields are snake_case, times are ISO 8601 strings. C-1 and C-2 are files tha
 | C-10 | Error codes | API | runner_not_built | 409 | — | AC-8 |
 | C-10 | Error codes | API | github_token_missing | 409 | — | no token in the studio, or status 401 from GitHub |
 | C-10 | Error codes | API | github_permission_missing | 403 | — | AC-13; the message names the permission |
-| C-10 | Error codes | API | github_unavailable | 502 | — | timeout, network error, rate limit, 5xx |
+| C-10 | Error codes | API | github_unavailable | 502 | — | timeout, network error, rate limit, 5xx, any other status |
 | C-11 | CiRunsQuery (query of `GET /ci-runs`) | API | agent_id | string (uuid) | no | only rows whose `agent_id` (C-8) is this agent; without it, all rows |
 
 The template fields `target`, `target_type`, `action`, `base`, `triggers` and the status `no_findings` are dropped: there is one target, the base is the repository's default branch, two triggers are fixed, and 0 findings is a count.
@@ -484,6 +485,10 @@ The user's review of 2026-12-15, quoted:
 - Commit in CI Runs → «у колонці PR показуй також короткий commit SHA.» → AC-27
 - Migrations → «B може закомітити свою міграцію у власній гілці. Після оновлення від main з A вона видаляє її файл, snapshot і запис у журналі, бере main як є і генерує міграцію заново поверх міграції A. У main потрапляє лише ця, нова. Базу worktree B після цього створюємо заново. Жодну міграцію, яка вже є в main, ніхто не редагує.» → Boundaries; it replaces the earlier rule that B commits no migration before the merge of A
 - Shared files → «server/src/adapters/mocks.ts — B змінює лише MockGitHubClient; A файл не чіпає, свої заглушки тримає в тестах; server/INSIGHTS.md і client/INSIGHTS.md — обидві лише дописують рядки в кінець; при конфлікті лишаємо рядки обох; номери планів: A — 018 і 019, B — 020, 021, 022.» → Boundaries
+
+The user's decisions of 2026-12-16, while planning P1, quoted:
+- Other GitHub statuses → «в AC-13 третій пункт — таймаут, мережа, rate limit, 5xx «або будь-який інший статус» → github_unavailable з причиною» → AC-13, C-10
+- Diff size limit → «нове обмеження L-7: GitHub не віддає diff понад 20 000 рядків, тож на такому PR усі агенти `failed` (зокрема на PR оновлення з дуже зміненим runner)» → L-7
 
 Derived by spec-creator on 2026-12-15, not in the user's list; accepted by the user:
 - D1 A skipped run uploads an empty result file and is shown as `skipped`. This keeps decision 7 (skip) and decision 8 (no valid artifact = failed) both true → AC-6, AC-15.
