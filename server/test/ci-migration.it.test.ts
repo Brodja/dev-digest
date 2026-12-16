@@ -1,5 +1,5 @@
 // Covers (integration, real Postgres):
-// - NFR-3: migrations 0000-0016 apply to a database that holds an agent and an agent run; the rest (0017 ...) apply
+// - NFR-3: migrations 0000-0017 apply to a database that holds an agent and an agent run; the rest (0018 ...) apply
 //   after them; the agent and the run stay readable, the new CI columns exist
 import { describe, it, expect } from 'vitest';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -28,12 +28,12 @@ function partialMigrations(count: number): string {
 }
 
 d('migrations of the CI export (NFR-3)', () => {
-  it('0000-0016 applied, an agent and an agent run inserted, the rest applied: both rows are still read', async () => {
+  it('0000-0017 applied, an agent and an agent run inserted, the rest applied: both rows are still read', async () => {
     const journal = JSON.parse(readFileSync(path.join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as {
       entries: Array<{ tag: string }>;
     };
-    const firstNew = journal.entries.findIndex((e) => e.tag.startsWith('0017'));
-    expect(firstNew).toBe(17);
+    const firstNew = journal.entries.findIndex((e) => e.tag.startsWith('0018'));
+    expect(firstNew).toBe(18);
     expect(readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).length).toBe(journal.entries.length);
 
     const container = await new PostgreSqlContainer('pgvector/pgvector:pg16')

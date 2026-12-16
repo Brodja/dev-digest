@@ -17,7 +17,7 @@ import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './reposit
 import { inheritedDocs } from '../_shared/context-lists.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
-import { loadDiff } from './diff-loader.js';
+import { loadDiff, loadLaunchDiff } from './diff-loader.js';
 import { buildPromptLog, isPromptLogVerbose } from './prompt-log.js';
 
 /** The documents one run takes from the clone (`container.context.forRun`). */
@@ -70,11 +70,14 @@ export class ReviewRunExecutor {
    */
   async executeRuns(
     workspaceId: string,
-    pull: PullRow,
+    pullIn: PullRow,
     repo: typeof schema.repos.$inferSelect,
     jobs: { agent: AgentRow; runId: string }[],
     logger?: Logger,
+    multiAgent = false,
   ): Promise<void> {
+    // The multi-agent loader may return the PR with its fetched description.
+    let pull = pullIn;
     // ONE logger fanned out over every queued run: shared pre-work (diff +
     // intent) is streamed into each target agent's Live Log and persisted into
     // each run's trace. Per-agent work below narrows it to a single run.
@@ -111,9 +114,21 @@ export class ReviewRunExecutor {
 
     let diff: UnifiedDiff;
     try {
-      diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
-        kind: 'tool',
-      });
+      if (multiAgent) {
+        // Multi-agent launch: when neither the clone nor the stored files give a
+        // changed file, fetch the files and description from GitHub (AC-6).
+        const loaded = await runLog.step(
+          'Loading PR diff',
+          () => loadLaunchDiff(this.container, this.repo, workspaceId, pull, repo),
+          { kind: 'tool' },
+        );
+        diff = loaded.diff;
+        pull = loaded.pull;
+      } else {
+        diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
+          kind: 'tool',
+        });
+      }
     } catch (err) {
       runLog.error(`Failed to load PR diff: ${(err as Error).message}`);
       await failAll(`Failed to load PR diff: ${(err as Error).message}`);
@@ -123,34 +138,51 @@ export class ReviewRunExecutor {
 
     const intent = await this.resolveIntent(workspaceId, pull.id, jobs[0]?.runId, runLog, logger);
 
-    for (const { agent, runId } of jobs) {
-      const agentStart = Date.now();
+    // Every agent starts at once; each job catches its own errors, so one
+    // failure or cancel never stops the others. diff, pull and intent are read-only.
+    const launchPull = pull;
+    await Promise.all(
+      jobs.map((job) => this.runJob(workspaceId, launchPull, repo, diff, job, runLog, intent, logger)),
+    );
+  }
+
+  /** One agent's run inside a launch. Never throws: the outcome is logged. */
+  private async runJob(
+    workspaceId: string,
+    pull: PullRow,
+    repo: typeof schema.repos.$inferSelect,
+    diff: UnifiedDiff,
+    { agent, runId }: { agent: AgentRow; runId: string },
+    runLog: RunLogger,
+    intent: PrIntentRecord | null,
+    logger?: Logger,
+  ): Promise<void> {
+    const agentStart = Date.now();
+    logger?.info(
+      { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
+      `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
+    );
+    try {
+      const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, intent, logger);
       logger?.info(
-        { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
-        `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
+        {
+          runId,
+          agent: agent.name,
+          findings: outcome.findings.length,
+          grounding: outcome.grounding,
+          costUsd: outcome.costUsd,
+          durationMs: Date.now() - agentStart,
+        },
+        `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
       );
-      try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, intent, logger);
-        logger?.info(
-          {
-            runId,
-            agent: agent.name,
-            findings: outcome.findings.length,
-            grounding: outcome.grounding,
-            costUsd: outcome.costUsd,
-            durationMs: Date.now() - agentStart,
-          },
-          `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
-        );
-      } catch (err) {
-        // runOneAgent already persisted the failure/cancel (status + error +
-        // trace) and completed the bus; here we only log at the run level.
-        const cancelled = err instanceof RunCancelledError;
-        logger?.[cancelled ? 'info' : 'error'](
-          { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
-          `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
-        );
-      }
+    } catch (err) {
+      // runOneAgent already persisted the failure/cancel (status + error +
+      // trace) and completed the bus; here we only log at the run level.
+      const cancelled = err instanceof RunCancelledError;
+      logger?.[cancelled ? 'info' : 'error'](
+        { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
+        `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
+      );
     }
   }
 
@@ -301,30 +333,45 @@ export class ReviewRunExecutor {
 
       const keptFindings = outcome.review.findings;
 
-      // ---- Persist review + findings ----------------------------------------
-      const review = await this.repo.insertReview({
-        workspaceId,
-        prId: pull.id,
-        agentId: agent.id,
-        runId,
-        kind: 'review',
-        verdict: outcome.review.verdict,
-        summary: outcome.review.summary,
-        score: outcome.review.score,
-        model: agent.model,
-      });
-      const findingRows = await this.repo.insertFindings(review.id, keptFindings);
-      runLog.result(`Persisted review ${review.id} with ${findingRows.length} finding(s)`);
-
-      // Mark the commit this review ran against so the PR list can tell
-      // reviewed / needs-review (head moved) / stale apart.
-      await this.repo.markReviewed(pull.id, pull.headSha);
-
       const durationMs = Date.now() - start;
 
       // Deterministic blocker count (severity ≥ the agent's gate) — the signal
       // the timeline colors on, NOT the model's self-reported verdict.
       const blockers = countBlockers(keptFindings, agent.ciFailOn);
+
+      // ---- Persist: run -> done, review + findings, ONE transaction ---------
+      // The run row decides (AC-5): after a cancel nothing is stored.
+      const finished = await this.repo.finishAgentRun(runId, {
+        review: {
+          workspaceId,
+          prId: pull.id,
+          agentId: agent.id,
+          runId,
+          kind: 'review',
+          verdict: outcome.review.verdict,
+          summary: outcome.review.summary,
+          score: outcome.review.score,
+          model: agent.model,
+        },
+        findings: keptFindings,
+        run: {
+          durationMs,
+          tokensIn,
+          tokensOut,
+          costUsd,
+          findingsCount: keptFindings.length,
+          grounding,
+          score: outcome.review.score,
+          blockers,
+        },
+      });
+      if (!finished) throw new RunCancelledError();
+      const { review, findings: findingRows } = finished;
+      runLog.result(`Persisted review ${review.id} with ${findingRows.length} finding(s)`);
+
+      // Mark the commit this review ran against so the PR list can tell
+      // reviewed / needs-review (head moved) / stale apart.
+      await this.repo.markReviewed(pull.id, pull.headSha);
 
       // Run cost at FULL precision — the UI badge tooltip shows the same raw
       // number, so the two can be compared exactly. Logged before the trace is
@@ -335,20 +382,7 @@ export class ReviewRunExecutor {
           : `Cost: unknown (no price for ${agent.model})`,
       );
 
-      // ---- Observability: agent_runs + ONE run_traces document --------------
-      await this.repo.completeAgentRun(runId, {
-        status: 'done',
-        durationMs,
-        tokensIn,
-        tokensOut,
-        costUsd,
-        findingsCount: findingRows.length,
-        grounding,
-        score: outcome.review.score,
-        blockers,
-        error: null,
-      });
-
+      // ---- Observability: ONE run_traces document (agent_runs done above) ----
       const trace: RunTrace = {
         config: {
           agent: agent.name,

@@ -71,7 +71,8 @@ line) — keep those names and formats, or update `workflow-retro/scripts/retro.
   show, rev-parse, merge-base) and `pnpm -C <pkg> exec depcruise` (no shell operators; git without `--output`, depcruise without
   `--output-to` / `-f`).
   Expectations come from the §9 line's own words (`prints nothing`, `N errors, ≤ M warnings`); a line without one is INFO.
-  A command that needs the stack or writes (`db:generate`, an e2e flow) stays a `manual` line or `NOT RUN`.
+  Every §9 line it does not run is `NOT RUN` with the reason: a command that needs the stack or writes
+  (`db:generate`, an e2e flow), a `manual` line, a line whose check is only described in words.
 - `~` in an implementer report means "read the code, ran nothing": it is not evidence for the verifier,
   only a signal to the test-writer to cover that item first.
 - `/run-plan` has run with real agents on plans 006–009 (Project Context P1–P3); each run's retro is a row in
@@ -99,6 +100,15 @@ node --test .claude/skills/run-plan/scripts/plan.test.mjs .claude/skills/run-pla
 
 ## Changelog
 
+- **1.3.3** (2026-12-16) — Two silent losses, seen while planning Export to CI (plans 020 and 021):
+  - Spec slices keep the whole item. `parseSpec` ended it at the first blank line, so an AC with a nested
+    list lost its *Verify*, and any table or paragraph after the list. Now it ends at the next unindented
+    line: a bullet of its level, a heading, a paragraph between items. 46 ACs of 4 specs get their Verify back.
+  - `checks.mjs full` never skips a §9 line silently. It took every `pnpm … test` / `typecheck` for a suite
+    that runs anyway, but ran only the packages of the tasks' Owns: `mcp-server` in plan 020 was neither run
+    nor listed. Now a package whose suite §9 names is in the baseline and in `full`; what is not run — another
+    package with `--packages`, integration tests without `--it`, a manual or stack line, a line without a
+    known command — is a `NOT RUN` line with the reason.
 - **1.3.2** (2026-12-15) — `agent-runner` is a known package: typecheck and tests in `checks.mjs`, tests
   (`agent-runner/src/**/*.test.ts`) with the server side, its `INSIGHTS.md` allowed by `owns --allow-tests`.
   A `reviewer-core` change also checks `agent-runner`. Its `build` in §9 stays `NOT RUN` (not read-only).

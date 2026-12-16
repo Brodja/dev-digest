@@ -9,7 +9,7 @@ import { ReviewService } from './service.js';
 
 /**
  * reviews module.
- *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   POST   /pulls/:id/review  {agentId} | {all:true} | {agentIds}  → run review(s); returns runs
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
@@ -23,7 +23,8 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
-  // Body stays a tolerant manual parse (both fields optional; empty body is OK).
+  // Body stays a tolerant manual parse: agentId, all and agentIds are optional, and an
+  // empty body is parsed too (resolveTargets answers it with a 400).
   app.post(
     '/pulls/:id/review',
     { schema: { params: IdParams }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
@@ -33,14 +34,21 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     const targets = await service.resolveTargets(workspaceId, {
       ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
       ...(body.all !== undefined ? { all: body.all } : {}),
+      ...(body.agentIds !== undefined ? { agentIds: body.agentIds } : {}),
     });
-    const { runs, reviews } = await service.runReview(
+    const { runs, reviews, multiAgentRunId } = await service.runReview(
       workspaceId,
       req.params.id,
       targets,
       req.log,
+      body.agentIds !== undefined,
     );
-    return { pr_id: req.params.id, runs, reviews };
+    return {
+      pr_id: req.params.id,
+      runs,
+      reviews,
+      ...(multiAgentRunId ? { multi_agent_run_id: multiAgentRunId } : {}),
+    };
   });
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -

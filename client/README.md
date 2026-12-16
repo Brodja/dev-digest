@@ -3,8 +3,8 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface plus
-the Skills, Conventions and Eval screens; later milestones add Memory,
-Blast/Brief, multi-agent, CI and other dashboard screens.)
+the Skills, Conventions, Eval and Multi-Agent Review screens; later milestones
+add Memory, Blast/Brief, CI and other dashboard screens.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
   (messages in `messages/<locale>/*.json`), `recharts`, `mermaid`,
@@ -33,6 +33,10 @@ flowchart TD
   SETTINGS["/settings/:section<br/>API keys · models"]
   EVAL["/eval<br/>Eval Dashboard: agents · recent runs"] --> EVALAGENT["/eval/:agentId<br/>metric cards · regression banner · trend · runs · Compare"]
   PR -. "Turn into eval case<br/>(accepted / dismissed finding)" .-> AGENT
+  MA["/repos/:repoId/multi-agent<br/>opens the newest run or Configure run"] --> MACONF["/multi-agent/configure<br/>pick a PR (?pr=) and agents"]
+  MA --> MARUN["/multi-agent/:runId<br/>Columns · Tabs · where agents disagree · trace"]
+  MACONF -->|"run"| MARUN
+  PR -->|"Run Review: agent picker"| MARUN
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
@@ -43,9 +47,17 @@ flowchart TD
   SETTINGS -->|"/settings · /providers"| API
   PR -->|"GET /findings/:id/eval-case-draft · POST /agents/:id/eval-cases"| API
   AGENT -->|"evals tab: /agents/:id/eval-cases · /eval-cases/:id (PUT · DELETE)<br/>/agents/:id/eval-runs (GET · POST) · GET /eval-runs/:id"| API
+  MA -->|"GET /repos/:id/multi-agent-runs"| API
+  MACONF -->|"GET /repos/:id/pulls · /agents · /multi-agent/estimates<br/>POST /pulls/:id/review"| API
+  MARUN -->|"GET /multi-agent-runs/:id · /runs/:id/trace<br/>POST /runs/:id/cancel · /findings/:id/(accept|dismiss)"| API
   EVAL -->|"GET /eval/dashboard"| API
   EVALAGENT -->|"GET /agents/:id/eval-cases · /agents/:id/eval-runs · /eval-runs/:id<br/>POST /agents/:id/eval-runs"| API
 ```
+
+**Multi-Agent Review** (spec [`../specs/2026-12-15-multi-agent-review.md`](../specs/2026-12-15-multi-agent-review.md)):
+pick agents in Run Review on the PR page or on Configure run, then compare their
+findings in Columns or Tabs. Routes, URL state, polling and the picker:
+[`docs/multi-agent-ui.md`](docs/multi-agent-ui.md).
 
 **Eval pipeline** (spec [`../specs/2026-12-10-eval-pipeline.md`](../specs/2026-12-10-eval-pipeline.md),
 details in [`docs/eval-ui.md`](docs/eval-ui.md)):

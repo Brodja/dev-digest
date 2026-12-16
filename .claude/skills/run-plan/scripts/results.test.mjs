@@ -147,5 +147,9 @@ describe("judgeCheck — the plan's non-vitest §9 checks (retro 008/009)", () =
       formatExtra({ cmd: null, hs: ['H9'], ids: ['NFR-3'], verdict: 'NOT RUN', detail: 'no §9 command cites NFR-3' }),
       '§9 check NOT RUN H9 NFR-3 · no command — no §9 command cites NFR-3',
     );
+    assert.equal(
+      formatExtra({ cmd: null, line: 'manual: open /samples', ids: ['AC-2'], verdict: 'NOT RUN', detail: 'a manual check — a person does it' }),
+      '§9 check NOT RUN AC-2 · manual: open /samples — a manual check — a person does it',
+    );
   });
 });
