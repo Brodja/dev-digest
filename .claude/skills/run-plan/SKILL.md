@@ -3,7 +3,7 @@ name: run-plan
 description: "Runs an approved DevDigest Development Plan (docs/plans/NNN, plan 006+ whose spec is approved) end to end from the main session: preflight gate, one baseline, implementer(s) by the plan's mode (parallel only with disjoint Owns), test-writer on the spec's ACs (one per side, in parallel, when §10 covers server and client), architecture-reviewer in parallel with plan-verifier, a findings checkpoint where the user picks what to fix, at most two fix rounds that re-check only what changed, and an AC/NFR/C/U → task → test summary. Each agent reads only its slice file of the plan (with the §12 decisions) and returns at most 30 lines. Never commits, pushes or merges; spec-creator and implementation-planner run before it, by hand. Run as /run-plan <plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<paths>]."
 disable-model-invocation: true
 argument-hint: "<plan-path> [tests=off] [rounds=0-2] [review=opus] [mode=single] [extra=<path>,<path>]"
-version: "1.3.2"
+version: "1.3.3"
 ---
 
 # Run plan — execute an approved Development Plan
@@ -133,13 +133,14 @@ item of both sides is covered when both sides cover their part).
 ## Step 4 — Fresh §9, then review ∥ verify
 
 1. `node $S/checks.mjs full --plan <plan>` — the fresh §9 evidence: per package the typecheck and the unit
-   suite, then one `§9 check` line per other check of §9 that the script can run — read-only `git diff`
-   (lockfiles and `package.json` against `main`, the two copies of a contract) and the depcruise gate —
-   and per check-type H item (H21 `NFR-8 · check`) the §9 line that cites its IDs: PASS / FAIL against
-   what the plan says it must show (`prints nothing`, `0 errors, ≤ 20 warnings`), INFO (output shown, no
-   stated expectation), NOT RUN (a command outside the read-only list, or a check item no §9 line backs —
-   say so in the summary). A FAIL is an `N<n>` finding of step 5. Manual checks of §9 are noted for the
-   summary; you do not perform them.
+   suite (the packages of the tasks' Owns and every package whose suite §9 names), then one `§9 check` line
+   per other line of §9. It runs the read-only `git diff` (lockfiles and `package.json` against `main`, the
+   two copies of a contract) and the depcruise gate, and per check-type H item (H21 `NFR-8 · check`) the §9
+   line that cites its IDs: PASS / FAIL against what the plan says it must show (`prints nothing`,
+   `0 errors, ≤ 20 warnings`), INFO (output shown, no stated expectation). Everything it does not run is
+   NOT RUN with the reason: a command outside the read-only list, a check item no §9 line backs, a line
+   without a command, a manual check. Say so in the summary: the manual ones under *Not done here* — you do
+   not perform them. A FAIL is an `N<n>` finding of step 5.
 2. `node .claude/skills/pr-self-review/scripts/scope.mjs HEAD`, and when backend changed
    `node .claude/skills/pr-self-review/scripts/depcruise-changed.mjs HEAD`.
 3. One message, two Agent calls (`model: "opus"` on both only with `review=opus`):

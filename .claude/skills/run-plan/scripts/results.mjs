@@ -117,9 +117,10 @@ export function judgeCheck(expect, { exit, stdout = '', stderr = '' }) {
 }
 
 /** One line per extra check: `§9 check PASS  H21 NFR-8 · <command> — <detail>`; NOT RUN says why. */
-export function formatExtra({ cmd, hs = [], ids = [], verdict, detail }) {
+export function formatExtra({ cmd, line = null, hs = [], ids = [], verdict, detail }) {
   const who = [...hs, ...ids.filter((id) => !/^H\d+$/.test(id))].join(' ') || '—';
-  const shown = cmd ? (cmd.length > 90 ? `${cmd.slice(0, 89)}…` : cmd) : 'no command';
+  const what = cmd ?? line ?? 'no command'; // a §9 line without a command of its own shows its text
+  const shown = what.length > 90 ? `${what.slice(0, 89)}…` : what;
   return cap(`§9 check ${verdict.padEnd(7)} ${who} · ${shown} — ${detail}`, 260);
 }
 

@@ -4,6 +4,12 @@ import { homedir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
 
 /**
+ * An empty value (`KEY=` in `.env`, as `.env.example` ships some) means "not set", so the
+ * default applies. Without it `z.coerce.number()` reads '' as 0 and an enum rejects it.
+ */
+const emptyAsUnset = (v: unknown) => (v === '' ? undefined : v);
+
+/**
  * Central, zod-validated environment config. Loaded once at startup.
  *
  * NOTE: secret keys (OPENAI/ANTHROPIC/OPENROUTER/GITHUB_TOKEN) are deliberately
@@ -36,8 +42,8 @@ const EnvSchema = z.object({
   // (`**/{specs,docs,insights}/**/*.md`, `**/INSIGHTS.md`).
   CONTEXT_DISCOVERY_ROOTS: z.string().optional(),
   // Project Context: token budget for the documents injected into one run.
-  CONTEXT_BUDGET_TOKENS: z.coerce.number().int().positive().default(16000),
-  API_PORT: z.coerce.number().int().default(3001),
+  CONTEXT_BUDGET_TOKENS: z.preprocess(emptyAsUnset, z.coerce.number().int().positive().default(16000)),
+  API_PORT: z.preprocess(emptyAsUnset, z.coerce.number().int().default(3001)),
   // S2 (security hardening) — the API has no authentication, so it
   // binds to loopback by default. Binding anything wider (e.g. 0.0.0.0 inside
   // a container) exposes every route to the network: only do it behind your
@@ -45,13 +51,11 @@ const EnvSchema = z.object({
   // API_ALLOWED_HOSTS or the Host check rejects them.
   API_HOST: z.string().min(1).default('127.0.0.1'),
   API_ALLOWED_HOSTS: z.string().optional(),
-  WEB_PORT: z.coerce.number().int().default(3000),
+  WEB_PORT: z.preprocess(emptyAsUnset, z.coerce.number().int().default(3000)),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
-  // valid enum member, so coerce '' → undefined to fall through to the default.
   LOG_LEVEL: z.preprocess(
-    (v) => (v === '' ? undefined : v),
+    emptyAsUnset,
     z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   ),
 });

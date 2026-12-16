@@ -8,7 +8,9 @@
 //   related  (--tasks T1,T2 | --files <f…> | --changed | --delta) [--it]
 //                                      per package: typecheck + `vitest related` on the changed files
 //   full     [--packages a,b] [--it]   per package: typecheck + the whole unit suite, then the plan's other §9
-//                                      checks (read-only git diffs, depcruise, check-type H items) — fresh §9 evidence
+//                                      checks (read-only git diffs, depcruise, check-type H items) — fresh §9 evidence;
+//                                      a §9 line it does not run is a NOT RUN line with the reason
+//                                      (packages without --packages: the tasks' Owns + the suites §9 names)
 //   changed                            files changed since the run started (minus the files dirty at start)
 //   owns     [--tasks T1,T2] [--allow-tests]   changed files no task's Owns covers (exit 1 if any);
 //                                      --allow-tests also lets test paths and <package>/INSIGHTS.md through
@@ -22,7 +24,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ownedBy, untraced, packagesOf, normPath } from './plan.mjs';
+import { ownedBy, untraced, planPackages, uncoveredSuites, normPath } from './plan.mjs';
 import { parseVitestJson, parseTsc, classify, formatCheck, diffSnapshots, judgeCheck, formatExtra } from './results.mjs';
 import { ROOT, rel, git, loadPlan, runDir, readJson, writeJson, die as dieWith } from './io.mjs';
 
@@ -75,9 +77,10 @@ function tasksOf(ctx, ids) {
   return list(ids).map((id) => ctx.plan.tasks.find((t) => t.id === id) ?? die(`no task ${id} in the plan`));
 }
 
+/** --packages, else the packages of the state file and of the plan (its Owns and the suites §9 names). */
 function packagesFor(ctx, opts) {
-  const pkgs = opts.packages ? list(opts.packages) : ctx.state.packages ?? (ctx.plan ? packagesOf(ctx.plan.tasks.flatMap((t) => t.owns)) : null);
-  if (!pkgs?.length) die('no packages — pass --packages a,b');
+  const pkgs = opts.packages ? list(opts.packages) : [...(ctx.state.packages ?? []), ...(ctx.plan ? planPackages(ctx.plan) : [])];
+  if (!pkgs.length) die('no packages — pass --packages a,b');
   for (const p of pkgs) if (!PACKAGES[p]) die(`unknown package '${p}' (known: ${ORDER.join(', ')})`);
   return ORDER.filter((p) => pkgs.includes(p));
 }
@@ -192,10 +195,14 @@ function runExtra(ctx, check, tag, i) {
   return { ...check, ...j, log: rel(log) };
 }
 
-/** The plan's non-vitest §9 checks, run now (only `full` does this: it is the verifier's evidence). */
-function runExtras(ctx) {
+/**
+ * The plan's §9 checks besides the suites of `pkgs`, run now (only `full` does this: it is the verifier's
+ * evidence). What the script leaves out — a suite of another package included — is a NOT RUN line.
+ */
+function runExtras(ctx, pkgs) {
   const tag = stamp();
-  return (ctx.plan?.s9.checks ?? []).map((c, i) => runExtra(ctx, c, tag, i));
+  const checks = [...uncoveredSuites(ctx.plan.s9.suites, { packages: pkgs, it: ctx.it }), ...ctx.plan.s9.checks];
+  return checks.map((c, i) => runExtra(ctx, c, tag, i));
 }
 
 // ------------------------------------------------------------------------------------ reporting
@@ -292,7 +299,7 @@ switch (cmd) {
     console.log(`checks full · run ${ctx.id} · ${pkgs.join(', ')}${ctx.it ? ' · with integration tests' : ''}`);
     if (!ctx.plan) console.log('§9 checks: skipped — pass --plan to run the plan\'s git-diff, depcruise and check-type items');
     const results = runPackages(ctx, pkgs.map((pkg) => ({ pkg, files: null })));
-    process.exitCode = report(ctx, results, ctx.plan ? runExtras(ctx) : null);
+    process.exitCode = report(ctx, results, ctx.plan ? runExtras(ctx, pkgs) : null);
     break;
   }
 
