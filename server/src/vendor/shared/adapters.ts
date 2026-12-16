@@ -131,6 +131,12 @@ export interface ArchiveReader {
   read(bytes: Uint8Array, path: string, maxBytes: number): ArchiveReadResult;
 }
 
+/** Writes a zip in memory (the CI export download). Nothing touches the disk. */
+export interface ArchiveWriter {
+  /** One zip entry per file: its path and the UTF-8 bytes of its contents. */
+  zip(files: CommitFile[]): Uint8Array;
+}
+
 // ---------- GitHub (Octokit REST, thin) ----------
 export interface RepoRef {
   owner: string;
@@ -171,8 +177,13 @@ export interface CommitFile {
 export interface CommitFilesPayload {
   /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
   branch: string;
-  /** Base branch to fork from when `branch` does not yet exist (e.g. "main"). */
+  /** The base branch (e.g. "main"): only read, never written. */
   base: string;
+  /**
+   * `branch`: add the commit on top of `branch` (it must exist).
+   * `base`: rebuild `branch` from the current commit of `base`.
+   */
+  from: 'branch' | 'base';
   message: string;
   files: CommitFile[];
 }
@@ -190,12 +201,19 @@ export interface GitHubClient {
     input: CreateReviewCommentInput,
   ): Promise<PrReviewComment>;
   openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
+  /** Default branch of the repository (GET /repos). */
+  getDefaultBranch(repo: RepoRef): Promise<string>;
   /**
-   * Commit `files` onto `branch` as ONE atomic commit (Git Data API: blobs →
-   * tree → commit → ref). Creates the branch from `base` if missing, else
-   * fast-forwards it. Idempotent: re-publishing just adds a new commit.
+   * Commit `files` onto `branch` as ONE commit with a single parent (Git Data
+   * API: tree → commit → ref); see `CommitFilesPayload.from`. Only
+   * `heads/<branch>` is ever written; `branch === base` throws before any
+   * request. `committed: false` = the new tree equals the parent's, so no
+   * commit was made and no ref was touched.
    */
-  commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
+  commitFiles(
+    repo: RepoRef,
+    payload: CommitFilesPayload,
+  ): Promise<{ branch: string; committed: boolean }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;

@@ -55,30 +55,20 @@ export const ComposeReviewPreview = z.object({
 export type ComposeReviewPreview = z.infer<typeof ComposeReviewPreview>;
 
 // ===========================================================================
-// Export-to-CI + CI Runs
+// Export-to-CI
 // ===========================================================================
-
-export const CiTarget = z.enum(['gha', 'circle', 'jenkins', 'cli']);
-export type CiTarget = z.infer<typeof CiTarget>;
-
-/** One generated file in the CI bundle (path + editable contents). */
-export const CiFile = z.object({
-  path: z.string(),
-  contents: z.string(),
-  editable: z.boolean().default(true),
-});
-export type CiFile = z.infer<typeof CiFile>;
 
 /**
  * AgentManifest — the agent contract shared by the studio and the CI runner.
  *
- * The studio (`CiService.agentYaml`) WRITES this shape to
- * `.devdigest/agents/<slug>.yaml`; the agent-runner READS it. Keeping one Zod
- * schema for both ends guarantees the formats never drift. `skills` are slugs
- * resolved to `.devdigest/skills/<slug>.md`.
+ * The studio WRITES this shape to `.devdigest/agents/<slug>.yaml`; the
+ * agent-runner READS it. Keeping one Zod schema for both ends guarantees the
+ * formats never drift. `skills` are names resolved to `.devdigest/skills/<name>.md`.
  */
 export const AgentManifest = z.object({
   name: z.string().min(1),
+  /** Agent version at export. */
+  version: z.number().int().min(1),
   provider: Provider.default('openrouter'),
   model: z.string().min(1),
   system_prompt: z.string(),
@@ -98,73 +88,107 @@ export type AgentManifest = z.infer<typeof AgentManifest>;
 /** Caller-facing input type — `.default()` fields stay optional. */
 export type AgentManifestInput = z.input<typeof AgentManifest>;
 
-/** Request body for `POST /agents/:id/export-ci`. */
+/** One item of `devdigest-result.json` — the runner writes one per agent. */
+export const CiResultItem = z.object({
+  /** File name of the manifest without extension. */
+  slug: z.string(),
+  /** Agent name; the slug when the manifest is invalid. */
+  agent: z.string(),
+  agent_version: z.number().int().nullable(),
+  status: z.enum(['done', 'failed']),
+  model: z.string().nullable(),
+  /** From the findings and the level, never from the model; null when `failed`. */
+  verdict: Verdict.nullable(),
+  findings_count: z.number().int().min(0).nullable(),
+  critical: z.number().int().min(0).nullable(),
+  warning: z.number().int().min(0).nullable(),
+  suggestion: z.number().int().min(0).nullable(),
+  cost_usd: z.number().nullable(),
+  duration_ms: z.number().int().nullable(),
+  pr_number: z.number().int(),
+  commit_sha: z.string().regex(/^[0-9a-f]{40}$/),
+  runner_version: z.string(),
+});
+export type CiResultItem = z.infer<typeof CiResultItem>;
+
+/** `devdigest-result.json` is an array of items; `[]` means "skipped". */
+export const CiResultFile = z.array(CiResultItem);
+export type CiResultFile = z.infer<typeof CiResultFile>;
+
+export const CiPostAs = z.enum(['github_review', 'pr_comment', 'none']);
+export type CiPostAs = z.infer<typeof CiPostAs>;
+
+/** Request body of the preview. With neither setting sent the API reads the newest export. */
+export const CiPreviewInput = z.object({
+  repo_id: z.string().uuid(),
+  reopened: z.boolean().optional(),
+  post_as: CiPostAs.optional(),
+});
+export type CiPreviewInput = z.infer<typeof CiPreviewInput>;
+
+export const CiPreviewFile = z.object({
+  path: z.string(),
+  /** Null for runner files. */
+  contents: z.string().nullable(),
+  editable: z.boolean(),
+  size_bytes: z.number().int(),
+});
+export type CiPreviewFile = z.infer<typeof CiPreviewFile>;
+
+export const CiPreview = z.object({
+  files: z.array(CiPreviewFile),
+  reopened: z.boolean(),
+  post_as: CiPostAs,
+  /** True when the workflow text is an earlier hand edit. */
+  workflow_edited: z.boolean(),
+});
+export type CiPreview = z.infer<typeof CiPreview>;
+
+/** Request body of export and zip. */
 export const CiExportInput = z.object({
-  repo: z.string().min(1), // "owner/name"
-  target: CiTarget.default('gha'),
-  /** "open_pr" opens a PR with the files; "files" just returns/persists them. */
-  action: z.enum(['open_pr', 'files']).default('open_pr'),
-  post_as: z.enum(['github_review', 'pr_comment', 'none']).default('github_review'),
-  triggers: z.array(z.string()).default(['opened', 'synchronize', 'reopened']),
-  base: z.string().default('main'),
+  repo_id: z.string().uuid(),
+  reopened: z.boolean(),
+  post_as: CiPostAs,
+  /** Workflow text to ship, as left in the editor. */
+  workflow: z.string().min(1).max(65536),
 });
 export type CiExportInput = z.infer<typeof CiExportInput>;
-/** Caller-facing input type — `.default()` fields stay optional (web hooks). */
-export type CiExportInputBody = z.input<typeof CiExportInput>;
+
+export const CiRunStatus = z.enum(['running', 'succeeded', 'failed', 'skipped']);
+export type CiRunStatus = z.infer<typeof CiRunStatus>;
 
 /** A persisted CI installation (mirrors `ci_installations`). */
 export const CiInstallation = z.object({
-  id: z.string(),
-  agent_id: z.string(),
+  id: z.string().uuid(),
+  agent_id: z.string().uuid(),
+  repo_id: z.string().uuid(),
+  /** `owner/name` */
   repo: z.string(),
-  target_type: CiTarget,
+  /** File name of the manifest. */
+  slug: z.string(),
+  agent_version: z.number().int(),
+  outdated: z.boolean(),
+  pr_url: z.string().nullable(),
   installed_at: z.string(),
+  updated_at: z.string(),
+  last_run: z
+    .object({
+      status: CiRunStatus,
+      ran_at: z.string(),
+      github_url: z.string().nullable(),
+    })
+    .nullable(),
 });
 export type CiInstallation = z.infer<typeof CiInstallation>;
 
-/** Response of `POST /agents/:id/export-ci`. */
+/** Response of the export. */
 export const CiExport = z.object({
-  installation: CiInstallation,
-  files: z.array(CiFile),
+  result: z.enum(['created', 'updated', 'unchanged']),
+  /** Null only for `unchanged` without an open PR. */
   pr_url: z.string().nullable(),
+  installation: CiInstallation,
 });
 export type CiExport = z.infer<typeof CiExport>;
-
-export const CiRunStatus = z.enum(['succeeded', 'failed', 'no_findings', 'running']);
-export type CiRunStatus = z.infer<typeof CiRunStatus>;
-
-/** A CI run row (mirrors `ci_runs`) — ingested from GitHub Actions artifacts. */
-export const CiRun = z.object({
-  id: z.string(),
-  ci_installation_id: z.string().nullable(),
-  pr_number: z.number().int().nullable(),
-  ran_at: z.string().nullable(),
-  status: z.string().nullable(),
-  findings_count: z.number().int().nullable(),
-  cost_usd: z.number().nullable(),
-  github_url: z.string().nullable(),
-  source: z.string().nullable(),
-  agent: z.string().nullish(),
-  duration_s: z.number().nullish(),
-});
-export type CiRun = z.infer<typeof CiRun>;
-
-/**
- * The artifact shape uploaded by the CI action (`devdigest-result.json`).
- * Ingested back on refresh to populate `ci_runs` (L06).
- */
-export const CiResultArtifact = z.object({
-  findings_count: z.number().int(),
-  critical: z.number().int().nullish(),
-  warning: z.number().int().nullish(),
-  suggestion: z.number().int().nullish(),
-  cost_usd: z.number().nullable(),
-  duration_ms: z.number().int().nullish(),
-  agent: z.string(),
-  version: z.string().nullish(),
-  pr_number: z.number().int().nullish(),
-});
-export type CiResultArtifact = z.infer<typeof CiResultArtifact>;
 
 // ===========================================================================
 // Conformance (PRD ↔ PR) — API record (the analysis shape is `Conformance`)

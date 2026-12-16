@@ -30,6 +30,8 @@ export interface PrContext {
   /** True when the PR head is a fork — informational only; the workflow
    *  itself is responsible for never scheduling this job for fork PRs. */
   isFork: boolean;
+  /** Head commit of the PR (40 hex characters) from the event. */
+  headSha: string;
 }
 
 interface PullRequestEventPayload {
@@ -37,7 +39,7 @@ interface PullRequestEventPayload {
     number?: number;
     title?: string;
     body?: string | null;
-    head?: { repo?: { fork?: boolean } | null };
+    head?: { sha?: string; repo?: { fork?: boolean } | null };
   };
 }
 
@@ -83,6 +85,11 @@ export function resolvePrContext(
     );
   }
 
+  const headSha = pr?.head?.sha;
+  if (typeof headSha !== 'string' || !/^[0-9a-f]{40}$/.test(headSha)) {
+    throw new RunnerError('pull_request.head.sha of the event must be 40 hex characters');
+  }
+
   return {
     owner,
     repo,
@@ -90,5 +97,6 @@ export function resolvePrContext(
     title: pr?.title ?? '',
     body: pr?.body ?? '',
     isFork: pr?.head?.repo?.fork ?? false,
+    headSha,
   };
 }

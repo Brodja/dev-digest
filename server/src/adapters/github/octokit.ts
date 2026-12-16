@@ -261,42 +261,78 @@ export class OctokitGitHubClient implements GitHubClient {
     );
   }
 
+  async getDefaultBranch(repo: RepoRef): Promise<string> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const res = await this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name });
+          return res.data.default_branch;
+        })(),
+        TIMEOUT,
+      ),
+    );
+  }
+
   async commitFiles(
     repo: RepoRef,
     payload: CommitFilesPayload,
-  ): Promise<{ branch: string }> {
+  ): Promise<{ branch: string; committed: boolean }> {
+    // Never write to the base branch: refuse before any request.
+    if (payload.branch === payload.base) {
+      throw new Error('commitFiles: the target branch must differ from the base branch');
+    }
     return withRetry(() =>
       withTimeout(
         (async () => {
           const owner = repo.owner;
           const name = repo.name;
           const g = this.octokit.rest.git;
+          const branchRef = `heads/${payload.branch}`;
 
-          // Parent commit: the target branch if it already exists, else the base.
-          let parentSha: string;
-          let branchExists = false;
-          try {
-            const ref = await g.getRef({ owner, repo: name, ref: `heads/${payload.branch}` });
-            parentSha = ref.data.object.sha;
-            branchExists = true;
-          } catch {
-            const baseRef = await g.getRef({ owner, repo: name, ref: `heads/${payload.base}` });
-            parentSha = baseRef.data.object.sha;
-          }
+          const headOf = async (ref: string): Promise<string> => {
+            const res = await g.getRef({ owner, repo: name, ref });
+            return res.data.object.sha;
+          };
+
+          // Only a 404 of `branch` means "no such branch"; any other error is rethrown.
+          const branchHead = await headOf(branchRef).catch((err: unknown) => {
+            if ((err as { status?: number }).status === 404) return null;
+            throw err;
+          });
+          // The parent is the head of `branch` or of `base`. `base` is only read, and its
+          // 404 goes out as it is: GitHub answers so when the token cannot see the repository.
+          const parentSha =
+            payload.from === 'branch' ? branchHead : await headOf(`heads/${payload.base}`);
+          if (!parentSha) throw new Error('commitFiles: the branch does not exist');
 
           // New tree layered on the parent's tree (so unrelated files are kept).
+          // An empty file goes in as a blob: the tree API rejects empty inline content.
           const parentCommit = await g.getCommit({ owner, repo: name, commit_sha: parentSha });
+          const entries = [];
+          for (const f of payload.files) {
+            if (f.contents === '') {
+              const blob = await g.createBlob({ owner, repo: name, content: '', encoding: 'utf-8' });
+              entries.push({ path: f.path, mode: '100644' as const, type: 'blob' as const, sha: blob.data.sha });
+            } else {
+              entries.push({
+                path: f.path,
+                mode: '100644' as const,
+                type: 'blob' as const,
+                content: f.contents,
+              });
+            }
+          }
           const tree = await g.createTree({
             owner,
             repo: name,
             base_tree: parentCommit.data.tree.sha,
-            tree: payload.files.map((f) => ({
-              path: f.path,
-              mode: '100644',
-              type: 'blob',
-              content: f.contents,
-            })),
+            tree: entries,
           });
+
+          // Same tree as the parent: nothing to commit, no ref is touched.
+          if (tree.data.sha === parentCommit.data.tree.sha) {
+            return { branch: payload.branch, committed: false };
+          }
 
           const commit = await g.createCommit({
             owner,
@@ -306,23 +342,19 @@ export class OctokitGitHubClient implements GitHubClient {
             parents: [parentSha],
           });
 
-          if (branchExists) {
-            await g.updateRef({
-              owner,
-              repo: name,
-              ref: `heads/${payload.branch}`,
-              sha: commit.data.sha,
-              force: true,
-            });
+          if (payload.from === 'branch') {
+            await g.updateRef({ owner, repo: name, ref: branchRef, sha: commit.data.sha, force: false });
+          } else if (branchHead) {
+            await g.updateRef({ owner, repo: name, ref: branchRef, sha: commit.data.sha, force: true });
           } else {
             await g.createRef({
               owner,
               repo: name,
-              ref: `refs/heads/${payload.branch}`,
+              ref: `refs/${branchRef}`,
               sha: commit.data.sha,
             });
           }
-          return { branch: payload.branch };
+          return { branch: payload.branch, committed: true };
         })(),
         TIMEOUT,
       ),

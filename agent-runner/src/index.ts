@@ -51,12 +51,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     writeFile: writeFileSync,
   });
 
-  if (result.artifact === null) {
+  if (result.items === null) {
     console.error(`[agent-runner] FAILED: ${result.error}`);
   } else {
+    const failed = result.items.filter((i) => i.status === 'failed').length;
     console.log(
-      `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
-        `gateTriggered=${result.gateTriggered} posted=${result.posted.kind}`,
+      `[agent-runner] agents=${result.items.length} failed=${failed} ` +
+        `gateTriggered=${result.gateTriggered} posted=${postAs}`,
     );
   }
   return result.exitCode;

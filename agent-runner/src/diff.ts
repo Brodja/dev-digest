@@ -24,24 +24,146 @@ function isIgnoredDiffPath(path: string): boolean {
   return IGNORED_DIFF_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
-/**
- * Remove whole `diff --git` sections for ignored paths from a raw unified diff,
- * keeping the raw text and the later-parsed file list consistent. GitHub's diff
- * media type emits exactly one `diff --git a/<path> b/<path>` header per file,
- * so splitting on that header and reading the new-side (`b/`) path is enough to
- * decide which sections to drop.
- */
-export function stripIgnoredFiles(raw: string): string {
-  const kept: string[] = [];
-  let skipping = false;
-  for (const line of raw.split('\n')) {
-    if (line.startsWith('diff --git')) {
-      const match = line.match(/ b\/(.*)$/);
-      skipping = isIgnoredDiffPath(match?.[1]?.trim() ?? '');
+interface PathPair {
+  oldPath: string;
+  newPath: string;
+}
+
+const NO_FILE = Symbol('/dev/null');
+type Side = string | typeof NO_FILE | undefined;
+
+/** Undo git's C-style quoting of a path (`\t`, `\"`, `\\`, octal bytes → UTF-8). */
+function unquoteGitPath(body: string): string {
+  const simple: Record<string, number> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 };
+  const bytes: number[] = [];
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i] ?? '';
+    if (ch !== '\\') {
+      bytes.push(...Buffer.from(ch, 'utf8'));
+      continue;
     }
-    if (!skipping) kept.push(line);
+    const next = body[i + 1] ?? '';
+    const octal = body.slice(i + 1, i + 4);
+    if (/^[0-7]{3}$/.test(octal)) {
+      bytes.push(parseInt(octal, 8));
+      i += 3;
+    } else {
+      bytes.push(simple[next] ?? next.charCodeAt(0));
+      i += 1;
+    }
   }
-  return kept.join('\n');
+  return Buffer.from(bytes).toString('utf8');
+}
+
+/** A path as git prints it after `rename from `, `--- ` or `+++ `: quoted, or plain up to a TAB. */
+function readPathText(text: string): string {
+  const quoted = text.match(/^"((?:[^"\\]|\\.)*)"/);
+  if (quoted) return unquoteGitPath(quoted[1] ?? '');
+  const tab = text.indexOf('\t');
+  return tab === -1 ? text : text.slice(0, tab);
+}
+
+function readMarkerPath(text: string, prefix: 'a/' | 'b/'): Side {
+  const path = readPathText(text);
+  if (path === '/dev/null') return NO_FILE;
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
+}
+
+/**
+ * Every way the `diff --git` header can be split into an old and a new path. A
+ * header with a space in a path is ambiguous, so this lists all readings; it is
+ * only used when the section's own lines name no path.
+ */
+function headerReadings(line: string): PathPair[] {
+  const rest = line.slice('diff --git '.length);
+  const both = rest.match(/^"a\/((?:[^"\\]|\\.)*)" "b\/((?:[^"\\]|\\.)*)"$/);
+  if (both) return [{ oldPath: unquoteGitPath(both[1] ?? ''), newPath: unquoteGitPath(both[2] ?? '') }];
+  const oldQuoted = rest.match(/^"a\/((?:[^"\\]|\\.)*)" b\/(.*)$/);
+  if (oldQuoted) return [{ oldPath: unquoteGitPath(oldQuoted[1] ?? ''), newPath: oldQuoted[2] ?? '' }];
+  const newQuoted = rest.match(/^a\/(.*) "b\/((?:[^"\\]|\\.)*)"$/);
+  if (newQuoted) return [{ oldPath: newQuoted[1] ?? '', newPath: unquoteGitPath(newQuoted[2] ?? '') }];
+  if (!rest.startsWith('a/')) return [{ oldPath: '', newPath: '' }];
+  const same = rest.match(/^a\/(.+) b\/\1$/);
+  if (same) return [{ oldPath: same[1] ?? '', newPath: same[1] ?? '' }];
+  const readings: PathPair[] = [];
+  for (let i = rest.indexOf(' b/'); i !== -1; i = rest.indexOf(' b/', i + 1)) {
+    readings.push({ oldPath: rest.slice(2, i), newPath: rest.slice(i + 3) });
+  }
+  return readings.length > 0 ? readings : [{ oldPath: '', newPath: '' }];
+}
+
+/**
+ * The old and new path of one section. They come from the section's own
+ * extended header (`rename from/to`, `--- a/…`, `+++ b/…`, read only before the
+ * first `@@`, so a content line cannot pose as one); the `diff --git` header is
+ * the fallback for sections without them (binary files, mode-only changes).
+ */
+function sectionReadings(section: string[]): PathPair[] {
+  let oldSide: Side;
+  let newSide: Side;
+  let renameFrom: string | undefined;
+  let renameTo: string | undefined;
+  for (let i = 1; i < section.length; i++) {
+    const line = section[i] ?? '';
+    if (line.startsWith('@@')) break;
+    if (line.startsWith('rename from ')) renameFrom = readPathText(line.slice(12));
+    else if (line.startsWith('copy from ')) renameFrom = readPathText(line.slice(10));
+    else if (line.startsWith('rename to ')) renameTo = readPathText(line.slice(10));
+    else if (line.startsWith('copy to ')) renameTo = readPathText(line.slice(8));
+    else if (line.startsWith('--- ')) oldSide = readMarkerPath(line.slice(4), 'a/');
+    else if (line.startsWith('+++ ')) newSide = readMarkerPath(line.slice(4), 'b/');
+  }
+  const from = renameFrom ?? oldSide;
+  const to = renameTo ?? newSide;
+  // A new or deleted file: the real path is the one on the other side.
+  const oldPath = from === NO_FILE ? to : from;
+  const newPath = to === NO_FILE ? from : to;
+  if (typeof oldPath === 'string' && typeof newPath === 'string') return [{ oldPath, newPath }];
+  return headerReadings(section[0] ?? '');
+}
+
+export interface DiffScan {
+  /** The raw diff without the sections whose new path is ignored. */
+  diff: string;
+  /** A header names an ignored path on either side (renames, quoted paths). */
+  touchesProtected: boolean;
+  /** `diff --git` sections left in `diff`. */
+  keptSections: number;
+}
+
+/**
+ * Drop whole `diff --git` sections whose NEW path is ignored, keeping the raw
+ * text and the later-parsed file list consistent, and report whether any header
+ * mentions an ignored path on either side (AC-3).
+ */
+export function scanDiff(raw: string): DiffScan {
+  // Split into the text before the first header and one line list per section.
+  const sections: string[][] = [[]];
+  for (const line of raw.split('\n')) {
+    if (line.startsWith('diff --git')) sections.push([]);
+    sections[sections.length - 1]?.push(line);
+  }
+  const kept: string[] = [];
+  let touchesProtected = false;
+  let keptSections = 0;
+  sections.forEach((section, index) => {
+    if (index === 0) {
+      kept.push(...section);
+      return;
+    }
+    // An ambiguous header counts as protected when any reading is.
+    const readings = sectionReadings(section);
+    const dropped = readings.some((r) => isIgnoredDiffPath(r.newPath));
+    if (dropped || readings.some((r) => isIgnoredDiffPath(r.oldPath))) touchesProtected = true;
+    if (dropped) return;
+    keptSections++;
+    kept.push(...section);
+  });
+  return { diff: kept.join('\n'), touchesProtected, keptSections };
+}
+
+export function stripIgnoredFiles(raw: string): string {
+  return scanDiff(raw).diff;
 }
 
 /**

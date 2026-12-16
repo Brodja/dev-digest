@@ -12,14 +12,15 @@ own `package.json` says `"type": "commonjs"`.
 
 ## What it does
 
-1. **Loads + validates** the checked-in manifest `.devdigest/agents/<slug>.yaml`
-   and skill bodies `.devdigest/skills/*.md` from the target repo's working tree
-   (validated against `AgentManifest` before use).
+1. **Lists** every manifest `.devdigest/agents/*.yaml` by file name, and for each agent
+   **loads + validates** it and its skill bodies `.devdigest/skills/*.md` from the target
+   repo's working tree (validated against `AgentManifest` before use).
 2. **Resolves the PR context** (owner / repo / number / title / body / fork flag)
    from CI env vars + the `pull_request` event payload.
 3. **Fetches the PR diff** via the GitHub REST API (native `fetch`, no octokit)
    and strips DevDigest's own exported files (`.devdigest/**`, the generated
-   workflow) before parsing.
+   workflow) before parsing. A PR that touches them gets a warning on top of every post;
+   with no other file left, no model call is made.
 4. **Runs the exact same `reviewer-core` pipeline** a local studio review uses —
    `assemblePrompt` / `wrapUntrusted` / `completeStructured` / mandatory
    `groundFindings` gate — via `reviewPullRequest`, with an injected
@@ -27,9 +28,10 @@ own `package.json` says `"type": "commonjs"`.
 5. **Computes a deterministic verdict** from the *grounded* findings + the
    manifest's `ci_fail_on` (`countBlockers` / `gateTriggered`), never from the
    model's self-reported verdict.
-6. **Writes `devdigest-result.json`** (`CiResultArtifact`) — the artifact the
-   studio ingests — then **posts** to the PR (`github_review` | `pr_comment` |
-   `none`) and **exits non-zero iff** the gate triggered `REQUEST_CHANGES`.
+6. **Writes `devdigest-result.json`** once (an array of `CiResultItem`, one per agent) —
+   the artifact the studio ingests — then **posts** one result per agent (`github_review` |
+   `pr_comment` | `none`) and **exits non-zero** when an item is `failed`, a post was
+   rejected, or the gate triggered `REQUEST_CHANGES` for any agent.
 
 All orchestration lives in `src/run.ts` (`runCi`), which takes every side effect
 (fs, `fetch`, LLM provider, clock, diff retrieval) as an injectable dependency so
@@ -91,7 +93,7 @@ there is no `SecretsProvider` / DI graph to inject from (see `AGENTS.md`).
 
 | Variable | Required | Purpose |
 |----------|----------|---------|
-| `OPENROUTER_API_KEY` | yes | LLM credential → `OpenRouterProvider` |
+| `OPENROUTER_API_KEY` | yes | LLM credential → `OpenRouterProvider`; empty → no model call, every review `failed`, the log names it |
 | `GITHUB_TOKEN` | when `post_as` ≠ `none` | fetch the diff + post the review/comment |
 | `GITHUB_REPOSITORY` | yes | `owner/name` of the target repo |
 | `PR_NUMBER` | yes¹ | PR to review |
@@ -108,11 +110,12 @@ posted comment; error texts pass through `src/redact.ts` before they are logged.
 ## Exit codes
 
 - `0` — review completed; the deterministic gate did **not** request changes.
-- `1` — gate triggered `REQUEST_CHANGES`, **or** a hard failure anywhere in the
-  pipeline (invalid manifest, missing skill file, unresolvable CI context,
-  diff-fetch error, or an LLM/model-call error). On hard failure the runner posts
-  nothing and writes no artifact — a failure upstream of "we have a grounded
-  review" produces **nothing**, never a synthetic review.
+- `1` — the gate triggered `REQUEST_CHANGES` for any agent, an item is `failed`
+  (invalid manifest, missing skill file, model error, empty key, unreadable diff), or a
+  post was rejected. A failed agent never stops the others; the result file is written
+  before the first post, and a failed item holds no finding text and no error text.
+- `1` with `FAILED` and **no file** — no PR context or no manifest (never `[]`, which
+  means "skipped").
 
 ## Invariants (do not break)
 

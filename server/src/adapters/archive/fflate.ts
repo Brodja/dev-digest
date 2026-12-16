@@ -7,8 +7,14 @@
  * only when its declared size fits the budget (zip-bomb guard); the real size
  * is checked again afterwards.
  */
-import { unzipSync, type UnzipFileInfo } from 'fflate';
-import type { ArchiveEntry, ArchiveReadResult, ArchiveReader } from '@devdigest/shared';
+import { unzipSync, zipSync, strToU8, type UnzipFileInfo } from 'fflate';
+import type {
+  ArchiveEntry,
+  ArchiveReadResult,
+  ArchiveReader,
+  ArchiveWriter,
+  CommitFile,
+} from '@devdigest/shared';
 
 /** Zip paths are "/"-separated; tolerate "\" from Windows tools and a leading "./". */
 export function normalizeEntryPath(name: string): string {
@@ -53,5 +59,14 @@ export class FflateArchiveReader implements ArchiveReader {
     if (!data) return { ok: false, reason: 'missing' };
     if (data.length > maxBytes) return { ok: false, reason: 'too_large' };
     return { ok: true, bytes: data };
+  }
+}
+
+/** Implements `ArchiveWriter`: one entry per file, UTF-8 bytes of its contents. */
+export class FflateArchiveWriter implements ArchiveWriter {
+  zip(files: CommitFile[]): Uint8Array {
+    const entries: Record<string, Uint8Array> = {};
+    for (const file of files) entries[file.path] = strToU8(file.contents);
+    return zipSync(entries);
   }
 }

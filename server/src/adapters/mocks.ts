@@ -132,6 +132,10 @@ export interface MockGitHubOptions {
   comments?: PrReviewComment[];
   /** Files returned by getFileContent, keyed by repo-relative path (absent -> null). */
   fileContents?: Record<string, string>;
+  /** Default branch returned by getDefaultBranch (default `main`). */
+  defaultBranch?: string;
+  /** Value of `committed` returned by commitFiles (default true). */
+  committed?: boolean;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -227,9 +231,16 @@ export class MockGitHubClient implements GitHubClient {
     return { url: 'https://github.com/mock/mock/pull/1' };
   }
 
-  async commitFiles(_repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+  async getDefaultBranch(_repo: RepoRef): Promise<string> {
+    return this.opts.defaultBranch ?? 'main';
+  }
+
+  async commitFiles(
+    _repo: RepoRef,
+    payload: CommitFilesPayload,
+  ): Promise<{ branch: string; committed: boolean }> {
     this.committed.push(payload);
-    return { branch: payload.branch };
+    return { branch: payload.branch, committed: this.opts.committed ?? true };
   }
 
   async findOpenPr(_repo: RepoRef, branch: string): Promise<{ url: string } | null> {
