@@ -261,10 +261,17 @@ export const IndexStatus = z.object({
 export type IndexStatus = z.infer<typeof IndexStatus>;
 
 // ---- Run request (review trigger; owned by A2, contract lives here) ----
-export const RunRequest = z.object({
-  agentId: z.string().optional(),
-  all: z.boolean().optional(),
-});
+export const RunRequest = z
+  .object({
+    agentId: z.string().optional(),
+    all: z.boolean().optional(),
+    /** The chosen agents, in column order; not together with `agentId` or `all`. */
+    agentIds: z.array(z.string().uuid()).min(1).optional(),
+  })
+  .refine((r) => r.agentIds === undefined || (r.agentId === undefined && r.all === undefined), {
+    message: 'agentIds cannot be combined with agentId or all',
+    path: ['agentIds'],
+  });
 export type RunRequest = z.infer<typeof RunRequest>;
 
 // ---- Structured API error envelope (returned by the API; UX taxonomy is FE) ----

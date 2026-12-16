@@ -72,6 +72,7 @@ flowchart TB
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    multiAgent["multi-agent<br/>/multi-agent-runs/:id · /repos/:id/multi-agent-runs<br/>/multi-agent/estimates"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills (GET · PUT · POST)"]
@@ -120,6 +121,15 @@ enabled by migration `0000`; migration `0016` adds the eval pipeline tables
 `eval_datasets` and `eval_run_results` and the run/case columns of `eval_runs`
 and `eval_cases`). `pnpm db:seed` is idempotent demo data
 (`acme/payments-api`, PR #482, the two built-in agents).
+
+## Multi-agent review
+
+`POST /pulls/:id/review` with `agentIds` runs the chosen agents in parallel as
+one multi-agent run; `modules/multi-agent/` reads it back with finding groups
+and conflicts. Spec:
+[`specs/2026-12-15-multi-agent-review.md`](../specs/2026-12-15-multi-agent-review.md);
+launch, cancel, grouping limits and the routes:
+[`docs/multi-agent.md`](docs/multi-agent.md).
 
 ## Eval pipeline
 

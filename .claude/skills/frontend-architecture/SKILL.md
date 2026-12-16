@@ -13,9 +13,9 @@ This skill decides **where code lives** in `client/src` and how to split it. `cl
 | Code | Place | Precedent |
 |------|-------|-----------|
 | A screen's UI; `page.tsx` stays thin | `src/app/<route>/_components/<Name>/` | `app/agents/page.tsx` (7 lines) |
-| A route's component, even with one importer | flat in that route's `_components/<Name>/` | `pulls/[number]/_components/FindingCard/` (imported only by its sibling `FindingsPanel`) |
+| A route's component, even with one importer | flat in that route's `_components/<Name>/` | `pulls/[number]/_components/ReviewRunAccordion/` (imported only by its sibling `FindingsTab`) |
 | An inner section, meaningless outside its parent | `<Parent>/_components/<Child>/` (one level deep) | `RunTraceDrawer/_components/TraceBody/`, `AgentEditor/_components/ConfigTab/` |
-| Used by 2+ pages | `src/components/<Name>/` | `RunCostBadge/`, `repo-not-found/` (`/pulls` + `/pulls/[number]`) |
+| Used by 2+ pages | `src/components/<Name>/` | `RunCostBadge/`, `repo-not-found/` (`/pulls` + `/pulls/[number]`), `FindingCard/` and `RunTraceDrawer/` (`/pulls/[number]` + `/multi-agent/[runId]`) |
 | Used by 2+ pages of one section | or that section's `_components/` | `app/agents/_components/AgentCard/` (`/agents` + `/agents/[id]`) |
 | Server read or mutation | a hook in `src/lib/hooks/<domain>.ts` over `src/lib/api.ts` | `lib/hooks/reviews.ts` |
 | Component-local React logic | `<Name>/hooks/use<Thing>.ts` | `components/app-shell/hooks/useGlobalShortcuts.ts` |

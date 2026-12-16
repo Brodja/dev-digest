@@ -94,4 +94,4 @@ The eval Zod contracts are copied to [src/vendor/shared/contracts/eval.ts](../sr
 
 ## Code map
 
-`src/app/eval/` · `src/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/` · `src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/` · `src/components/{EvalCaseModal,RunsTable,CompareModal,RunEvalButton,EvalMetricBar,EvalRunStatus}/` · `src/lib/hooks/eval.ts` · `src/lib/eval-format.ts` (pure number and run helpers).
+`src/app/eval/` · `src/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/` · `src/components/{FindingCard,EvalCaseModal,RunsTable,CompareModal,RunEvalButton,EvalMetricBar,EvalRunStatus}/` · `src/lib/hooks/eval.ts` · `src/lib/eval-format.ts` (pure number and run helpers).
