@@ -243,7 +243,8 @@ export function stackChecks(s9Lines) {
 
 // ------------------------------------------------------------------------------------ §9 extra checks
 
-const KNOWN_EXE = new Set(['git', 'pnpm', 'npm', 'node', 'npx', 'bash', 'sh', 'docker', 'curl', 'rg', 'grep']);
+const PACKAGES = ['reviewer-core', 'server', 'client', 'mcp-server', 'agent-runner', 'e2e'];
+const KNOWN_EXE = new Set(['git', 'pnpm', 'npm', 'node', 'npx', 'bash', 'sh', 'docker', 'curl', 'rg', 'grep', 'cd', 'tsc', 'vitest']);
 const READONLY_GIT = new Set(['diff', 'ls-files', 'status', 'grep', 'log', 'show', 'rev-parse', 'merge-base']);
 const GIT_WRITES = /^(--output|-O|--open-files-in-pager)/;
 // depcruise writes its report to a file with `--output-to <f>`, `--output-to=<f>`, `-f <f>` or `-f<f>`.
@@ -301,12 +302,98 @@ function expectOf(text) {
 
 const isCheckItem = (h) => /(?:·|—|–)\s*check\s*(?:·|—|–|$)/i.test(h.text);
 
+const S9_ITEM = /^\s*(?:(?:[-*+]|\d+[.)])\s+|\|)/;
+
 /**
- * The §9 checks that are neither a package typecheck / unit suite (`checks.mjs full` runs those) nor a stack
- * check: a `git diff` that must print nothing (lockfiles and package.json against main, the two copies of a
- * contract), the depcruise gate, the command of a check-type §10 item (`H21 … check · §9 command` = the §9
- * line that cites its IDs). Each: { cmd, argv, ids, hs, expect, skip } — `skip` says why it is not run;
- * a check-type item that no §9 line backs has cmd null.
+ * §9 as entries: every bullet, numbered item, table row or paragraph, its continuation lines joined to it.
+ * `nested`: it has bullets of its own. `hand`: why a person does it, not the script (a manual or stack line;
+ * bullets under such a line belong to it — `inherited`).
+ */
+function s9Entries(lines) {
+  const out = [];
+  let open = []; // the bullets around the current line, outermost first
+  let last = null; // the entry a continuation line belongs to
+  let blank = false;
+  for (const l of lines) {
+    if (!l.trim()) { blank = true; continue; }
+    if (/^#/.test(l) || /^\s*\|?[\s:|-]+$/.test(l)) { open = []; last = null; continue; } // a heading, a rule
+    const indent = l.match(/^\s*/)[0].length;
+    if (S9_ITEM.test(l)) {
+      while (open.length && open[open.length - 1].indent >= indent) open.pop();
+      last = { text: l.replace(S9_ITEM, '').trim(), indent, parent: open[open.length - 1] ?? null, nested: false };
+      if (last.parent) last.parent.nested = true;
+      open.push(last);
+      out.push(last);
+    } else if (last && (!blank || (open.length && indent > 0))) last.text += ` ${l.trim()}`;
+    else {
+      open = [];
+      last = { text: l.trim(), indent, parent: null, nested: false };
+      out.push(last);
+    }
+    blank = false;
+  }
+  for (const e of out) {
+    e.inherited = Boolean(e.parent?.hand);
+    if (e.inherited) e.hand = e.parent.hand;
+    else if (/manual/i.test(e.text)) e.hand = 'a manual check — a person does it';
+    else if (STACK_RE.test(e.text.replace(/`[^`]*`/g, ''))) e.hand = 'needs the running stack — a person does it';
+    else e.hand = null;
+  }
+  return out;
+}
+
+const commandsIn = (text) => [...text.matchAll(/`([^`]+)`([^`]*)/g)].map((m) => ({ cmd: m[1].trim(), after: m[2] }));
+
+// `checks.mjs baseline` or `full` in §9 is this run itself; with --packages it is another one.
+const isSelf = (cmd) => /(?:^|[\s/])checks\.mjs\s+(?:baseline|full)\b/.test(cmd) && !/--packages/.test(cmd);
+
+const isCommand = (cmd) => {
+  const exe = cmd.replace(/^(?:\w+=\S*\s+)+/, '').split(/\s+/)[0]; // `CI=1 pnpm …`
+  return KNOWN_EXE.has(exe) || /^\.\/\S+\.(?:sh|ps1)$/.test(exe); // not a file name, a flag, `checks.mjs …`
+};
+
+const SUITE_RE = new RegExp(String.raw`^(?:pnpm -C|npm --prefix) (${PACKAGES.join('|')}) (?:(?:run )?(typecheck|test)|exec (?:-- )?(vitest) run)(?:\s|$)`);
+
+/**
+ * The package typecheck or vitest suite a command is — what `checks.mjs full` runs itself — or null:
+ * { cmd, pkg, it }, `it` when it includes the Postgres integration tests. Anything else that only looks like
+ * a test (`test:e2e`, `vitest bench`) is null, and so is a test run of e2e, which has no vitest suite.
+ */
+export function suiteOf(cmd) {
+  const m = cmd.match(SUITE_RE);
+  if (!m || (m[1] === 'e2e' && m[2] !== 'typecheck')) return null;
+  return { cmd, pkg: m[1], it: m[2] !== 'typecheck' && isIntegration(cmd) };
+}
+
+/** Every package suite §9 names, once each; their packages are checked even when no task owns them. */
+export function s9Suites(s9Lines) {
+  const out = new Map();
+  for (const e of s9Entries(s9Lines)) {
+    for (const { cmd } of commandsIn(e.text)) {
+      const s = suiteOf(cmd);
+      if (s && !out.has(cmd)) out.set(cmd, { ...s, ids: idsIn(e.text) });
+    }
+  }
+  return [...out.values()];
+}
+
+/** The §9 suites a `full` run leaves out, as NOT RUN checks: another package, or integration tests without `--it`. */
+export function uncoveredSuites(suites, { packages, it }) {
+  return suites.flatMap((s) => {
+    let skip = null;
+    if (!packages.includes(s.pkg)) skip = `${s.pkg} is not in this run's --packages`;
+    else if (s.it && !it) skip = 'integration tests are off in this run — pass --it (Docker)';
+    return skip ? [{ cmd: s.cmd, argv: null, ids: s.ids, hs: [], expect: null, skip }] : [];
+  });
+}
+
+/**
+ * The §9 checks besides the package suites (s9Suites — `checks.mjs full` runs those): a `git diff` that must
+ * print nothing (lockfiles and package.json against main, the two copies of a contract), the depcruise gate,
+ * the command of a check-type §10 item (`H21 … check · §9 command` = the §9 line that cites its IDs).
+ * Each: { cmd, argv, ids, hs, expect, skip } — `skip` says why it is not run. No §9 entry is dropped: a
+ * manual or stack line, and one without a command the script knows, come with cmd null, their text in `line`
+ * and the reason in `skip`. A check-type item that no §9 command backs has cmd null and no `line`.
  */
 export function extraChecks(s9Lines, handoff = []) {
   const checks = [];
@@ -321,23 +408,23 @@ export function extraChecks(s9Lines, handoff = []) {
     checks.push(c);
     return c;
   };
-  const worth = (cmd) => {
-    const exe = cmd.trim().split(/\s+/)[0];
-    if (!KNOWN_EXE.has(exe)) return false; // `checks.mjs baseline`, a path, a flag: not a command
-    if (exe === 'node' && /checks\.mjs/.test(cmd)) return false;
-    if ((exe === 'pnpm' || exe === 'npm') && /\b(typecheck|vitest|test)\b/.test(cmd) && !/depcruise/.test(cmd)) return false; // a suite
-    return true;
-  };
-  for (const line of s9Lines) {
-    if (!line.trim() || /manual/i.test(line) || STACK_RE.test(line)) continue;
-    for (const m of line.matchAll(/`([^`]+)`([^`]*)/g)) {
-      if (worth(m[1])) add(m[1].trim(), idsIn(line), expectOf(m[2]));
+  const covered = (cmd) => Boolean(suiteOf(cmd)) || isSelf(cmd);
+  const worth = (cmd) => isCommand(cmd) && !covered(cmd);
+  const notRun = (e, skip) => checks.push({ cmd: null, argv: null, line: e.text, ids: idsIn(e.text), hs: [], expect: null, skip });
+  for (const e of s9Entries(s9Lines)) {
+    if (e.hand) {
+      if (!e.inherited) notRun(e, e.hand);
+      continue;
     }
+    const cmds = commandsIn(e.text);
+    for (const { cmd, after } of cmds) if (worth(cmd)) add(cmd, idsIn(e.text), expectOf(after));
+    // a bullet that only introduces the bullets under it is not a check of its own
+    if (!e.nested && !cmds.some(({ cmd }) => worth(cmd) || covered(cmd))) notRun(e, 'no command the script knows on this line — a note, or a check for a person');
   }
   for (const h of handoff.filter(isCheckItem)) {
-    const own = [...h.text.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter(worth);
+    const own = commandsIn(h.text).map((c) => c.cmd).filter(worth);
     for (const cmd of own) add(cmd, h.ids, null, [h.id]);
-    const linked = checks.filter((c) => c.ids.some((id) => h.ids.includes(id)));
+    const linked = checks.filter((c) => c.cmd && c.ids.some((id) => h.ids.includes(id)));
     for (const c of linked) if (!c.hs.includes(h.id)) c.hs.push(h.id);
     if (!own.length && !linked.length) {
       checks.push({ cmd: null, argv: null, ids: h.ids, hs: [h.id], expect: null, skip: `no §9 command cites ${h.ids.join(', ') || 'its IDs'}` });
@@ -408,16 +495,19 @@ export function parsePlan(text, planPath = '') {
       it: runsIntegration(s9),
       manual: sec(9).filter((l) => /manual/i.test(l) || STACK_RE.test(l)).length,
       stack: stackChecks(sec(9)),
+      suites: s9Suites(sec(9)),
       checks: extraChecks(sec(9), handoff),
     },
   };
 }
 
+function isIntegration(cmd) {
+  return (/\.it\.test/.test(cmd) && !/--exclude[= ]+['"]?\S*\.it\.test/.test(cmd)) || /^pnpm -C server test\b/.test(cmd);
+}
+
 /** Does §9 run the Postgres integration tests (`vitest run .it.test`, or the whole `pnpm -C server test`)? */
 export function runsIntegration(s9) {
-  return backticks(s9).some(
-    (cmd) => (/\.it\.test/.test(cmd) && !/--exclude[= ]+['"]?\S*\.it\.test/.test(cmd)) || /^pnpm -C server test\b/.test(cmd),
-  );
+  return backticks(s9).some(isIntegration);
 }
 
 /**
@@ -440,8 +530,11 @@ export function parseSpec(text) {
   for (let i = 0; i < lines.length; i++) {
     const b = lines[i].match(/^- \*\*((AC|NFR|EC|U)-\d+)\*\*/);
     if (b) {
+      // An item runs to the next unindented line: a bullet of its level, a heading, a paragraph between items.
+      // A blank line does not end it — *Verify:*, a table or a paragraph may follow a nested list after one.
       const block = [lines[i]];
-      for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) block.push(lines[j]);
+      for (let j = i + 1; j < lines.length && !/^\S/.test(lines[j]); j++) block.push(lines[j]);
+      while (!block[block.length - 1].trim()) block.pop();
       items.set(b[1], { id: b[1], kind: b[2], text: block.join('\n') });
       continue;
     }
@@ -680,8 +773,6 @@ export function groupsDisjoint(tasks) {
   return { ok: conflicts.length === 0, conflicts };
 }
 
-const PACKAGES = ['reviewer-core', 'server', 'client', 'mcp-server', 'agent-runner', 'e2e'];
-
 /** Packages whose checks the paths trigger, in check order; reviewer-core also triggers server and agent-runner. */
 export function packagesOf(paths) {
   const set = new Set();
@@ -690,6 +781,12 @@ export function packagesOf(paths) {
     if (PACKAGES.includes(top)) set.add(top);
   }
   if (set.has('reviewer-core')) set.add('server').add('agent-runner');
+  return PACKAGES.filter((p) => set.has(p));
+}
+
+/** The packages a run checks: those the tasks' Owns trigger and those whose typecheck or tests §9 names. */
+export function planPackages(plan) {
+  const set = new Set([...packagesOf(plan.tasks.flatMap((t) => t.owns)), ...plan.s9.suites.map((s) => s.pkg)]);
   return PACKAGES.filter((p) => set.has(p));
 }
 
@@ -752,7 +849,7 @@ export function preflightReport({ plan, spec, specPath = null, dirty = [], modeF
     run,
     specIds,
     notCited: specIds.filter((id) => !cited.has(id)),
-    packages: packagesOf(plan.tasks.flatMap((t) => t.owns)),
+    packages: planPackages(plan),
     it: plan.s9.it,
     manual: plan.s9.manual,
     stack: plan.s9.stack ?? [],
