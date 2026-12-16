@@ -139,28 +139,30 @@ Limits of P1 (they apply as stated; no AC removes them):
 
 ### P2 — Results API
 
-- **AC-15** (US-4) WHEN a refresh is requested, the API shall read the 50 newest runs of the workflow in every repository with an installation, and store:
+- **AC-15** (US-4) WHEN a refresh is requested, the API shall read the 50 newest runs of the workflow in every repository with an installation. IF a workflow run stored as `running` is not in the list just read and its id is lower than the highest id in that list, THEN the API shall remove its row, as if the studio had never seen that run. A stored run with an id higher than every id in the list shall stay: another refresh may have just stored it. This rule shall never remove a finished row. From the list the API shall store:
   - an unfinished workflow run as one row `running`, with the PR number and the job link, without an agent;
   - a finished one with an accepted result file (AC-16) as one row per item, with the fields of C-8: `succeeded` for a `done` item, `failed` for a `failed` item;
   - an accepted empty result file as one row `skipped`.
 
-  *Verify:* integration — a GitHub stub with a queued run, a finished run with a `done` and a `failed` item, and a run with `[]` → rows `running`, `succeeded`, `failed`, `skipped` with the values of the file.
+  *Verify:* integration — a GitHub stub with a queued run, a finished run with a `done` and a `failed` item, and a run with `[]` → rows `running`, `succeeded`, `failed`, `skipped` with the values of the file; a stored `running` run that the list no longer holds, with an id below the highest one → its row is gone and no request was added; the same with an id above the whole list → the row stays; a finished run that the list no longer holds → its rows stay.
 - **AC-16** (US-4) The API shall accept a result file only when all of these hold:
   - the workflow run belongs to the file `devdigest-review.yml`, its event is `pull_request`, and both its repository and its head repository are the target repository;
   - the artifact belongs to the latest attempt of that run;
   - it is at most 256 KB, both packed and unpacked, and its content matches C-2;
-  - `commit_sha` of every item equals the head commit of the run, and `pr_number` equals the run's PR when GitHub names one.
+  - `commit_sha` of every item equals the head commit of the run;
+  - when GitHub names PRs whose head commit is the head commit of the run, `pr_number` of every item is the number of one of them. Other PRs that GitHub names are not compared, and without such a PR the number is not checked;
+  - no two items have the same `slug`.
 
   A run that breaks the first rule shall be ignored: no row and no artifact request. There is no API route that receives results.
-  *Verify:* integration — one stub run per broken rule: another event, a fork head, another workflow → no row, 0 artifact requests; 300 KB, a 300 KB file in a small zip, broken JSON, one object in place of an array, a foreign commit, a foreign PR → no accepted result (AC-17).
+  *Verify:* integration — one stub run per broken rule: another event, a fork head, another workflow → no row, 0 artifact requests; 300 KB, a 300 KB file in a small zip, broken JSON, one object in place of an array, a foreign commit, a number other than that of the named PR with the run's head commit, two items with one slug → no accepted result (AC-17); GitHub names only a PR with another head commit → the file is accepted.
 - **AC-17** (US-4) IF a finished workflow run of the target repository has no accepted result file (no artifact, an expired or invalid one, a cancelled or timed-out run), THEN the API shall store one row `failed` without an agent, with the reason (C-8) and the link to the job.
   *Verify:* integration — no artifact → `no_result`; invalid → `invalid_result`; conclusion `cancelled` without an artifact → `cancelled`; each with the link, and no agent run.
 - **AC-18** (US-4) The API shall keep one row per workflow run and agent, however many refreshes read it, also two at the same time. WHEN a workflow run was started again on GitHub, its new attempt shall replace the rows and agent runs of the earlier one.
   *Verify:* integration — the same stub refreshed twice and twice in parallel → the same rows and the same number of agent runs; attempt 2 of a failed run with a valid file → the failed row is gone and one row per agent is there.
 - **AC-19** (US-4) WHEN a result item is stored and its slug belongs to an installation, the API shall add one finished agent run for that agent with source `ci`, the model, duration, cost and findings count, as `done` or `failed`. That agent run shall have no PR link, no review and no finding, and shall belong to no multi-agent run.
   *Verify:* integration — after a refresh the agent has one run with source `ci`, and it survives an API restart unchanged; the PR's run list, the cost in the PR list and the multi-agent run list are the same as before. A slug without an installation → a row with the name from the file, and no agent run.
-- **AC-20** (US-4) IF GitHub cannot be read for a repository during a refresh (no token, missing permission, rate limit, timeout, error), THEN the API shall leave its stored rows as they are, go on with the other repositories, and return the repository with the code and the reason (C-9). The next successful refresh shall store what was missed.
-  *Verify:* integration — 2 repositories, the stub fails for one → the other is updated, the first keeps its `running` row and is listed in `errors`; a failed artifact download → the row stays `running`, not `failed`; a later refresh → the final rows.
+- **AC-20** (US-4) IF GitHub cannot be read for a repository during a refresh (no token, missing permission, rate limit, timeout, error), THEN the API shall go on with the other repositories and return the repository with the code and the reason (C-9). IF the list of workflow runs cannot be read, THEN nothing stored for the repository shall change. IF the artifact of a run cannot be read, THEN what is stored for that run shall stay as it was (a `running` row, the rows of an earlier attempt, or no row) and shall not become `failed`, and the runs that were read shall be stored. The next refresh shall try the unread run again, and the next successful one shall store what was missed.
+  *Verify:* integration — 2 repositories, the list of runs fails for one → the other is updated, the first keeps its `running` row and is listed in `errors`; the artifact download of one run fails → its row stays `running`, not `failed`, the run next to it is stored, and the repository is listed in `errors`; a later refresh → the final rows and no errors.
 
 ### P3 — Screens
 
@@ -489,6 +491,12 @@ The user's review of 2026-12-15, quoted:
 The user's decisions of 2026-12-16, while planning P1, quoted:
 - Other GitHub statuses → «в AC-13 третій пункт — таймаут, мережа, rate limit, 5xx «або будь-який інший статус» → github_unavailable з причиною» → AC-13, C-10
 - Diff size limit → «нове обмеження L-7: GitHub не віддає diff понад 20 000 рядків, тож на такому PR усі агенти `failed` (зокрема на PR оновлення з дуже зміненим runner)» → L-7
+
+The user's decisions of 2026-12-16, while planning P2, quoted:
+- PR number of a result file → «порівнюємо лише з PR, чий head-коміт дорівнює коміту прогону» → AC-16
+- Two items with one slug → «весь файл invalid_result»; «два елементи з однаковим slug — файл не приймається» → AC-16, AC-17
+- Stale `running` runs → «якщо в базі є незавершений прогін (running), якого немає у щойно прочитаному списку, а його id менший за найбільший id у списку, студія прибирає його рядок-заглушку: так, ніби вона цього прогону не бачила. Причина: рядок не застрягає, CI Runs не опитує GitHub вічно, додаткових запитів немає, і ми не стверджуємо, чим прогін закінчився. Прогін, новіший за весь список, не чіпаємо (інший refresh міг щойно його зберегти). Завершені рядки не видаляємо ніколи.» → AC-15. A new attempt still replaces the rows of the earlier one (AC-18)
+- One unreadable artifact → «якщо не прочитався список прогонів — для репозиторію нічого не змінюємо, як у плані. Якщо не прочитався один артефакт — прогони, які прочиталися, зберігаємо; цей прогін лишаємо як був (running або без рядка), репозиторій потрапляє в errors, наступний refresh пробує його знову. Один зламаний артефакт не має блокувати решту.» → AC-20
 
 Derived by spec-creator on 2026-12-15, not in the user's list; accepted by the user:
 - D1 A skipped run uploads an empty result file and is shown as `skipped`. This keeps decision 7 (skip) and decision 8 (no valid artifact = failed) both true → AC-6, AC-15.
