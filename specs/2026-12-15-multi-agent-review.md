@@ -108,9 +108,9 @@ Limits of the rule (they apply as stated; no AC removes them):
 - **AC-14** (US-1) The Configure run screen shall show:
   - step 1, a select with the active repository's pull requests as "#<number> · <title>";
   - step 2, before a PR is picked: "Pick a pull request first"; after that: one checkbox row per agent with its name, description, mean duration and mean cost, ticked as in AC-13, with "Select all" / "Clear";
-  - the button "Run multi-agent review (<n>)" and beside it "≈ <time> · <cost> · parallel", where time is the largest mean duration and cost is the sum of the mean costs of the ticked agents. A total is "—" when a ticked agent has no mean for it.
+  - the button "Run multi-agent review (<n>)" and, once a PR is picked, beside it "≈ <time> · <cost> · parallel" (before that no estimate is shown), where time is the largest mean duration and cost is the sum of the mean costs of the ticked agents. A total is "—" when a ticked agent has no mean for it.
 
-  *Verify:* unit — means 8.2 s / $0.06 and 7.4 s / $0.05 → "≈ 8.2s · $0.11 · parallel"; a third ticked agent without history → "≈ — · — · parallel"; unticked again → the first text. Manual (UI, with a record) — screenshots compared with lab-mar-2 and lab-mar-3.
+  *Verify:* unit — no PR picked → no "≈" text beside the button; a PR picked, means 8.2 s / $0.06 and 7.4 s / $0.05 → "≈ 8.2s · $0.11 · parallel"; a third ticked agent without history → "≈ — · — · parallel"; unticked again → the first text. Manual (UI, with a record) — screenshots compared with lab-mar-2 and lab-mar-3.
 - **AC-15** (US-1) WHILE no agent is ticked, or no PR is picked on Configure run, the "Run multi-agent review" button shall be disabled and send no request.
   *Verify:* unit — the picker with no tick, Configure run with no PR, Configure run with a PR and no tick → disabled, a click sends no POST; one tick and a PR → enabled.
 - **AC-16** (US-1) WHEN the user clicks "Run multi-agent review", the client shall send one launch request with the ticked agents in list order, keep the button disabled until the answer, and then open the results page of the new run in the Columns view.
@@ -395,6 +395,7 @@ none — the user answered Q1 on 2026-12-15; see *Clarifications*.
   - D12 Statuses come from reading the run every 2 s, as on the eval pages. The log stream is opened only in the trace drawer → AC-18, AC-25.
   - D13 Learn and Reply to author appear only on the results page, not on the PR page → AC-23.
   - D14 The contract keeps the template names for the run and the column. `conflicts` becomes `groups`, because unanimous groups are shown too → C-3, C-6, C-7.
+- 2026-12-16 — Estimate on Configure run before a PR is picked (asked while Plan 019 was written: AC-14 had no condition, lab-mar-2 shows no estimate) → the user: «оцінку показувати лише після вибору PR, як на lab-mar-2»; «Інших AC не змінюй, статус лишається approved.» → AC-14
 
 ## Traceability
 | ID | User story | Goal | Edge cases | Verify level |
