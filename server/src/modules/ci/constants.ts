@@ -58,3 +58,12 @@ export const ACTION_UPLOAD_ARTIFACT = {
 export const RESULT_FILE = 'devdigest-result.json';
 
 export const SKIP_NOTICE = 'DevDigest is not installed on the base branch yet. Review skipped.';
+
+/** Result reading (refresh). */
+export const RESULT_MAX_BYTES = 262_144;
+export const RUNS_LIMIT = 50;
+export const RUNS_LIST_MAX = 100;
+/** The workflow file name, as the runs API takes it. */
+export const WORKFLOW_FILE = 'devdigest-review.yml';
+/** The artifact the workflow uploads for one attempt (see `workflow.ts`). */
+export const resultArtifactName = (attempt: number): string => `devdigest-result-${attempt}`;

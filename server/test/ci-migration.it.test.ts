@@ -71,7 +71,7 @@ d('migrations of the CI export (NFR-3)', () => {
         SELECT table_name, column_name FROM information_schema.columns
         WHERE table_name IN ('ci_installations', 'ci_runs') AND column_name IN ('repo_id', 'slug', 'agent_id', 'config_hash')`;
       expect(cols.map((c) => `${c.table_name}.${c.column_name}`).sort()).toEqual(
-        ['ci_installations.agent_id', 'ci_installations.config_hash', 'ci_installations.repo_id', 'ci_installations.slug', 'ci_runs.agent_id', 'ci_runs.repo_id'].sort(),
+        ['ci_installations.agent_id', 'ci_installations.config_hash', 'ci_installations.repo_id', 'ci_installations.slug', 'ci_runs.agent_id', 'ci_runs.repo_id', 'ci_runs.slug'].sort(),
       );
     } finally {
       await sql.end({ timeout: 5 });

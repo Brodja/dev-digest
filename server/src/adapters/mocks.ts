@@ -22,6 +22,8 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  WorkflowRun,
+  ArtifactDownload,
   GitClient,
   CloneOptions,
   UnifiedDiff,
@@ -136,6 +138,21 @@ export interface MockGitHubOptions {
   defaultBranch?: string;
   /** Value of `committed` returned by commitFiles (default true). */
   committed?: boolean;
+  /** Whether hasWorkflow finds the workflow (default false: no workflow). */
+  workflow?: boolean;
+  /** Returned by listWorkflowRuns, newest first (default none). */
+  workflowRuns?: WorkflowRun[];
+  /** findRunArtifact answers, keyed by workflow run id (absent -> null). */
+  artifacts?: Record<number, { id: number; sizeBytes: number; expired: boolean }>;
+  /** downloadArtifact answers, keyed by artifact id (absent -> expired). */
+  downloads?: Record<number, ArtifactDownload>;
+  /** Errors to throw, by method name; a function sees the first argument after `repo`. */
+  failures?: Partial<
+    Record<
+      'hasWorkflow' | 'listWorkflowRuns' | 'findRunArtifact' | 'downloadArtifact',
+      Error | ((arg: unknown) => Error | undefined)
+    >
+  >;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -143,8 +160,21 @@ export class MockGitHubClient implements GitHubClient {
   public openedPrs: OpenPrPayload[] = [];
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
+  /** Every Actions request, in order. */
+  public actionCalls: { method: string; repo: string; arg: unknown }[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
+
+  private action(
+    method: 'hasWorkflow' | 'listWorkflowRuns' | 'findRunArtifact' | 'downloadArtifact',
+    repo: RepoRef,
+    arg: unknown,
+  ): void {
+    this.actionCalls.push({ method, repo: `${repo.owner}/${repo.name}`, arg });
+    const f = this.opts.failures?.[method];
+    const err = typeof f === 'function' ? f(arg) : f;
+    if (err) throw err;
+  }
 
   async listPullRequests(_repo: RepoRef): Promise<PrMeta[]> {
     return (
@@ -265,6 +295,30 @@ export class MockGitHubClient implements GitHubClient {
 
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
+  }
+
+  async hasWorkflow(repo: RepoRef, path: string): Promise<boolean> {
+    this.action('hasWorkflow', repo, path);
+    return this.opts.workflow ?? false;
+  }
+
+  async listWorkflowRuns(repo: RepoRef, file: string, limit: number): Promise<WorkflowRun[]> {
+    this.action('listWorkflowRuns', repo, file);
+    return (this.opts.workflowRuns ?? []).slice(0, limit);
+  }
+
+  async findRunArtifact(
+    repo: RepoRef,
+    runId: number,
+    _name: string,
+  ): Promise<{ id: number; sizeBytes: number; expired: boolean } | null> {
+    this.action('findRunArtifact', repo, runId);
+    return this.opts.artifacts?.[runId] ?? null;
+  }
+
+  async downloadArtifact(repo: RepoRef, id: number, _maxBytes: number): Promise<ArtifactDownload> {
+    this.action('downloadArtifact', repo, id);
+    return this.opts.downloads?.[id] ?? { ok: false, reason: 'expired' };
   }
 }
 

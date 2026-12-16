@@ -1,7 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CiExport, CiExportInput, CiInstallation, CiPreview, CiPreviewInput } from '@devdigest/shared';
+import {
+  CiExport,
+  CiExportInput,
+  CiInstallation,
+  CiPreview,
+  CiPreviewInput,
+  CiRunList,
+  CiRunsQuery,
+} from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { CiService } from './service.js';
@@ -14,6 +22,8 @@ const CiInstallationList = z.object({ installations: z.array(CiInstallation) });
  *   POST /agents/:id/export-ci          -> one commit on devdigest/ci + a PR, saves the installation
  *   POST /agents/:id/export-ci/zip      -> the same files as a zip, no GitHub call, nothing stored
  *   GET  /agents/:id/ci-installations   -> the agent's installations with `outdated` and `last_run`
+ *   POST /ci-runs/refresh               -> read GitHub, store the runs, answer the list + `errors`
+ *   GET  /ci-runs                       -> the stored runs (`?agent_id=`), no GitHub call
  * No route here resolves an LLM provider.
  */
 export default async function ciRoutes(appBase: FastifyInstance) {
@@ -57,6 +67,20 @@ export default async function ciRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
       return service.list(workspaceId, req.params.id);
+    },
+  );
+
+  app.post('/ci-runs/refresh', { schema: { response: { 200: CiRunList } } }, async (req) => {
+    const { workspaceId } = await getContext(app.container, req);
+    return service.refresh(workspaceId);
+  });
+
+  app.get(
+    '/ci-runs',
+    { schema: { querystring: CiRunsQuery, response: { 200: CiRunList } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      return service.runs(workspaceId, req.query.agent_id);
     },
   );
 }

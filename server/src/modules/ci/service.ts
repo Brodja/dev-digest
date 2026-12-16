@@ -1,4 +1,5 @@
 import type {
+  ArchiveReader,
   ArchiveWriter,
   CiExport,
   CiExportInput,
@@ -6,11 +7,18 @@ import type {
   CiPostAs,
   CiPreview,
   CiPreviewInput,
+  CiResultItem,
+  CiRun,
+  CiRunList,
+  CiRunReason,
+  CiRunStatus,
   CloneFiles,
   CommitFile,
   GitHubClient,
   RepoRef,
   SkillSource as SharedSkillSource,
+  Verdict,
+  WorkflowRun,
 } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import type { AgentRow } from '../../db/rows.js';
@@ -24,8 +32,12 @@ import {
   RUNNER_BUILD_COMMAND,
   RUNNER_DIR,
   RUNNER_DIST_DIR,
+  RESULT_MAX_BYTES,
   RUNNER_REQUIRED_FILES,
+  RUNS_LIMIT,
+  WORKFLOW_FILE,
   WORKFLOW_PATH,
+  resultArtifactName,
 } from './constants.js';
 import { toExportError, type ExportStep } from './errors.js';
 import {
@@ -36,7 +48,16 @@ import {
   type ManifestSource,
   type SkillSource,
 } from './helpers.js';
-import { CiRepository, type InstallationRow, type LastRunRow, type RepoRow } from './repository.js';
+import {
+  CiRepository,
+  type CiRunStore,
+  type InstalledRepo,
+  type InstallationRow,
+  type LastRunRow,
+  type RepoRow,
+  type StoredCiRun,
+} from './repository.js';
+import { isOwnRun, nextStep, parseResult, toOutcome } from './results.js';
 import { renderWorkflow } from './workflow.js';
 
 /** The slices of other modules' repositories and of the container this service uses (structural). */
@@ -53,6 +74,8 @@ export interface CiDeps {
   agentsRepo: CiAgentsRepo;
   cloneFiles: CloneFiles;
   archiveWriter: ArchiveWriter;
+  archive: ArchiveReader;
+  reviewRepoIn(db: Db): CiRunStore;
   github(): Promise<GitHubClient>;
 }
 
@@ -85,11 +108,42 @@ function toSource(agent: AgentRow): ManifestSource {
   };
 }
 
+/** One GitHub call of a refresh: its error becomes an `AppError` with a fixed text (AC-20). */
+async function runsCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    throw toExportError('runs', err);
+  }
+}
+
+function toCiRun(row: StoredCiRun): CiRun {
+  return {
+    id: row.id,
+    repo: row.repo,
+    pr_number: row.prNumber,
+    agent_id: row.agentId,
+    agent: row.agent,
+    status: row.status as CiRunStatus,
+    reason: row.reason as CiRunReason | null,
+    verdict: row.verdict as Verdict | null,
+    findings_count: row.findingsCount,
+    cost_usd: row.costUsd,
+    duration_ms: row.durationMs,
+    ran_at: (row.ranAt ?? new Date(0)).toISOString(),
+    github_url: row.githubUrl ?? '',
+    commit_sha: row.commitSha ?? '',
+    model: row.model,
+    agent_version: row.agentVersion,
+    runner_version: row.runnerVersion,
+  };
+}
+
 export class CiService {
   private repo: CiRepository;
 
   constructor(private deps: CiDeps) {
-    this.repo = new CiRepository(deps.db);
+    this.repo = new CiRepository(deps.db, (db) => deps.reviewRepoIn(db));
   }
 
   /** AC-7: the files of the export, built from the agent's current config. No GitHub call. */
@@ -209,7 +263,132 @@ export class CiService {
     };
   }
 
+  /**
+   * AC-15…AC-20: read the workflow runs of every repository with an installation
+   * and store what they hold. No model call. A repository GitHub cannot be read
+   * for goes to `errors` and the others go on.
+   */
+  async refresh(workspaceId: string): Promise<CiRunList> {
+    const repos = await this.repo.installedRepos(workspaceId);
+    const errors: CiRunList['errors'] = [];
+    if (repos.length > 0) {
+      let github: GitHubClient | null = null;
+      try {
+        github = await this.deps.github();
+      } catch (err) {
+        if (!(err instanceof ConfigError)) throw err;
+        for (const r of repos) {
+          errors.push({
+            repo: r.fullName,
+            code: 'github_token_missing',
+            message: 'The GitHub token is not configured',
+          });
+        }
+      }
+      if (github) {
+        const client = github;
+        const results = await Promise.all(repos.map((r) => this.refreshRepo(client, workspaceId, r)));
+        results.forEach((err, i) => {
+          if (err) errors.push({ repo: repos[i]!.fullName, code: err.code, message: err.message });
+        });
+      }
+    }
+    return { runs: await this.storedRuns(workspaceId), errors };
+  }
+
+  /** C-9: the stored rows, newest first; with `agentId` only that agent's. No GitHub call. */
+  async runs(workspaceId: string, agentId?: string): Promise<CiRunList> {
+    if (agentId) await this.requireAgent(workspaceId, agentId);
+    return { runs: await this.storedRuns(workspaceId, agentId), errors: [] };
+  }
+
   // ------------------------------------------------------------------ internals
+
+  private async storedRuns(workspaceId: string, agentId?: string): Promise<CiRun[]> {
+    return (await this.repo.listRuns(workspaceId, agentId)).map(toCiRun);
+  }
+
+  /**
+   * One repository (section 7 of the plan). Returns the error to report, or null.
+   * A failed list ends the repository without a write; a failed artifact only
+   * leaves its run as it was.
+   */
+  private async refreshRepo(
+    github: GitHubClient,
+    workspaceId: string,
+    repo: InstalledRepo,
+  ): Promise<AppError | null> {
+    const ref: RepoRef = { owner: repo.owner, name: repo.name };
+    try {
+      if (!repo.workflowSeen) {
+        if (!(await runsCall(() => github.hasWorkflow(ref, WORKFLOW_PATH)))) return null;
+        await this.repo.markWorkflowSeen(repo.id);
+      }
+      const listed = await runsCall(() => github.listWorkflowRuns(ref, WORKFLOW_FILE, RUNS_LIMIT));
+      await this.repo.removeStaleRuns(
+        repo.id,
+        listed.map((r) => r.id),
+      );
+      const own = listed.filter((r) => isOwnRun(r, repo.fullName));
+      const stored = await this.repo.storedWorkflowRuns(
+        repo.id,
+        own.map((r) => r.id),
+      );
+      const results = await Promise.all(
+        own.map((run) => this.refreshRun(github, workspaceId, repo, ref, run, stored.get(run.id))),
+      );
+      // One error per repository: that of the newest unread run (the list is newest first).
+      return results.find((r): r is AppError => r !== null) ?? null;
+    } catch (err) {
+      if (err instanceof AppError) return err;
+      throw err;
+    }
+  }
+
+  private async refreshRun(
+    github: GitHubClient,
+    workspaceId: string,
+    repo: InstalledRepo,
+    ref: RepoRef,
+    run: WorkflowRun,
+    stored: { attempt: number; finished: boolean } | undefined,
+  ): Promise<AppError | null> {
+    const step = nextStep(stored, run);
+    if (step === 'skip') return null;
+    let items: CiResultItem[] | null = null;
+    let hadArtifact = false;
+    if (step === 'read') {
+      try {
+        const artifact = await runsCall(() =>
+          github.findRunArtifact(ref, run.id, resultArtifactName(run.attempt)),
+        );
+        if (artifact && !artifact.expired) {
+          hadArtifact = true;
+          if (artifact.sizeBytes <= RESULT_MAX_BYTES) {
+            const zip = await runsCall(() =>
+              github.downloadArtifact(ref, artifact.id, RESULT_MAX_BYTES),
+            );
+            if (zip.ok) items = parseResult(this.deps.archive, zip.bytes, run);
+            else if (zip.reason === 'expired') hadArtifact = false;
+          }
+        }
+      } catch (err) {
+        if (err instanceof AppError) return err;
+        throw err;
+      }
+    }
+    await this.repo.storeRun({
+      workspaceId,
+      repoId: repo.id,
+      githubRunId: run.id,
+      attempt: run.attempt,
+      finished: run.finished,
+      githubUrl: run.url,
+      ranAt: new Date(run.startedAt),
+      rows: toOutcome(run, items, hadArtifact),
+    });
+    return null;
+  }
 
   private async requireAgent(workspaceId: string, agentId: string): Promise<AgentRow> {
     const agent = await this.deps.agentsRepo.getById(workspaceId, agentId);

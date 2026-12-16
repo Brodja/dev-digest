@@ -1,12 +1,13 @@
 import { AppError } from '../../platform/errors.js';
 import { TimeoutError } from '../../platform/resilience.js';
 
-export type ExportStep = 'read' | 'commit' | 'pr';
+export type ExportStep = 'read' | 'commit' | 'pr' | 'runs';
 
 /** AC-13: the permission of the failed step, for a fine-grained and for a classic token. */
 const PERMISSION = {
   read: { fine: 'Contents: read', classic: 'repo' },
   pr: { fine: 'Pull requests: write', classic: 'repo' },
+  runs: { fine: 'Actions: read', classic: 'repo' },
 } as const;
 
 function statusOf(err: unknown): number | null {
@@ -75,6 +76,14 @@ export function toExportError(step: ExportStep, err: unknown): AppError {
   }
   const status = statusOf(err);
   if (status === null) return unavailable('network error');
+  // Octokit turns a network error into status 500 with a `cause` and no `response`.
+  if (
+    status === 500 &&
+    (err as { cause?: unknown })?.cause !== undefined &&
+    (err as { response?: unknown })?.response === undefined
+  ) {
+    return unavailable('network error');
+  }
   if (status === 401) {
     return new AppError('github_token_missing', 'The GitHub token is invalid or expired', 409);
   }

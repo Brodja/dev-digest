@@ -190,6 +190,52 @@ export const CiExport = z.object({
 });
 export type CiExport = z.infer<typeof CiExport>;
 
+/** Why a row is `failed`; set only for `failed`. */
+export const CiRunReason = z.enum(['agent_failed', 'no_result', 'invalid_result', 'cancelled']);
+export type CiRunReason = z.infer<typeof CiRunReason>;
+
+/** One row per workflow run and agent (or one for a whole workflow run). */
+export const CiRun = z.object({
+  id: z.string().uuid(),
+  /** `owner/name` */
+  repo: z.string(),
+  /** Null when GitHub names no PR. */
+  pr_number: z.number().int().nullable(),
+  /** Null without an installation, or for a row of a whole workflow run. */
+  agent_id: z.string().uuid().nullable(),
+  /** Name from the result file; null for a row of a whole workflow run. */
+  agent: z.string().nullable(),
+  status: CiRunStatus,
+  reason: CiRunReason.nullable(),
+  /** Null unless `succeeded`. */
+  verdict: Verdict.nullable(),
+  findings_count: z.number().int().min(0).nullable(),
+  cost_usd: z.number().nullable(),
+  duration_ms: z.number().int().nullable(),
+  /** Start of the workflow run. */
+  ran_at: z.string(),
+  github_url: z.string(),
+  commit_sha: z.string(),
+  model: z.string().nullable(),
+  agent_version: z.number().int().nullable(),
+  runner_version: z.string().nullable(),
+});
+export type CiRun = z.infer<typeof CiRun>;
+
+/** Response of `POST /ci-runs/refresh` and `GET /ci-runs`. */
+export const CiRunList = z.object({
+  runs: z.array(CiRun).max(100),
+  /** Repositories the refresh could not read; `code` is one of the `github_*` codes. */
+  errors: z.array(z.object({ repo: z.string(), code: z.string(), message: z.string() })),
+});
+export type CiRunList = z.infer<typeof CiRunList>;
+
+/** Query of `GET /ci-runs`. */
+export const CiRunsQuery = z.object({
+  agent_id: z.string().uuid().optional(),
+});
+export type CiRunsQuery = z.infer<typeof CiRunsQuery>;
+
 // ===========================================================================
 // Conformance (PRD ↔ PR) — API record (the analysis shape is `Conformance`)
 // ===========================================================================

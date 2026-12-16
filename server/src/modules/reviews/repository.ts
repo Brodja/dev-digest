@@ -22,6 +22,7 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
+import * as ciRunRepo from './repository/ci-run.repo.js';
 
 export class ReviewRepository {
   constructor(private db: Db) {}
@@ -183,5 +184,10 @@ export class ReviewRepository {
 
   getRunTrace(runId: string): Promise<RunTrace | undefined> {
     return runRepo.getRunTrace(this.db, runId);
+  }
+
+  /** One finished agent run of a CI workflow run (source `ci`, no PR); returns its id. */
+  addCiRun(values: Parameters<typeof ciRunRepo.insertCiRun>[1]): Promise<string> {
+    return ciRunRepo.insertCiRun(this.db, values);
   }
 }

@@ -381,4 +381,12 @@ export class Container {
     this._archiveWriter ??= new FflateArchiveWriter();
     return this._archiveWriter;
   }
+
+  /**
+   * A `ReviewRepository` on the given connection (a transaction), so that
+   * `addCiRun` and `deleteAgentRun` run inside the caller's transaction.
+   */
+  reviewRepoIn(db: Db): ReviewRepository {
+    return new ReviewRepository(db);
+  }
 }
