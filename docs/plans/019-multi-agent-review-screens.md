@@ -294,24 +294,24 @@ AC-1...AC-11, NFR-1, NFR-2, NFR-3, C-1...C-10, U-2: Plan 018 §13 (commit 39814f
 
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-12 | T4 | H1 (unit) | - |
-| AC-13 | T2, T3 | H2 (unit); manual (stack) lab-mar-1 | - |
-| AC-14 | T2, T4 | H3 (unit); manual (stack) lab-mar-2, lab-mar-3 | - |
-| AC-15 | T3, T4 | H4 (unit) | - |
-| AC-16 | T2, T3, T4 | H5 (unit) | - |
-| AC-17 | T2, T5 | H6 (unit); manual (stack) lab-mar-4, widths | - |
-| AC-18 | T2, T5 | H7 (unit); manual (stack) live run | - |
-| AC-19 | T5 | H8 (unit); manual (stack) live run | - |
-| AC-20 | T5, T6 | H9 (unit) | - |
-| AC-21 | T4, T5 | H10 (unit) | - |
-| AC-22 | T6 | H11 (unit); manual (stack) lab-mar-5 | - |
-| AC-23 | T1, T2, T6 | H12 (unit); manual (stack) both pages | - |
-| AC-24 | T6 | H13 (unit); manual (stack) lab-mar-4 | - |
-| AC-25 | T1, T5, T6 | H14 (unit); manual (stack) live run | - |
-| AC-26 | T2, T3, T4, T5 | H15 (unit) | - |
-| NFR-4 | T1, T3, T4, T5, T6 | H16 (unit) | - |
-| NFR-5 | T2, T3, T4, T5, T6 | H17 (unit) | - |
-| U-1 (rendering) | T1, T6 | H11 (via AC-22), H16; grouping: Plan 018 | - |
-| U-3 | T4 | H3 (via AC-14), H16 | - |
-| U-4 | T5 | H6 (via AC-17), H16 | - |
-| U-5 (page URL) | T2, T5 | H15 (via AC-26); request: Plan 018 | - |
+| AC-12 | T4 | H1 (unit) | 26201da |
+| AC-13 | T2, T3 | H2 (unit); manual (stack) lab-mar-1 | 26201da |
+| AC-14 | T2, T4 | H3 (unit); manual (stack) lab-mar-2, lab-mar-3 | 26201da |
+| AC-15 | T3, T4 | H4 (unit) | 26201da |
+| AC-16 | T2, T3, T4 | H5 (unit) | 26201da |
+| AC-17 | T2, T5 | H6 (unit); manual (stack) lab-mar-4, widths | 26201da |
+| AC-18 | T2, T5 | H7 (unit); manual (stack) live run | 26201da |
+| AC-19 | T5 | H8 (unit); manual (stack) live run | 26201da |
+| AC-20 | T5, T6 | H9 (unit) | 26201da |
+| AC-21 | T4, T5 | H10 (unit) | 26201da |
+| AC-22 | T6 | H11 (unit); manual (stack) lab-mar-5 | 26201da |
+| AC-23 | T1, T2, T6 | H12 (unit); manual (stack) both pages | 26201da |
+| AC-24 | T6 | H13 (unit); manual (stack) lab-mar-4 | 26201da |
+| AC-25 | T1, T5, T6 | H14 (unit); manual (stack) live run | 26201da |
+| AC-26 | T2, T3, T4, T5 | H15 (unit) | 26201da |
+| NFR-4 | T1, T3, T4, T5, T6 | H16 (unit) | 26201da |
+| NFR-5 | T2, T3, T4, T5, T6 | H17 (unit) | 26201da |
+| U-1 (rendering) | T1, T6 | H11 (via AC-22), H16; grouping: Plan 018 | 26201da |
+| U-3 | T4 | H3 (via AC-14), H16 | 26201da |
+| U-4 | T5 | H6 (via AC-17), H16 | 26201da |
+| U-5 (page URL) | T2, T5 | H15 (via AC-26); request: Plan 018 | 26201da |
