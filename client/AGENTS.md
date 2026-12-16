@@ -9,7 +9,7 @@ Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (route map)
 
 - `src/app/**/page.tsx` — thin; feature UI lives in colocated `_components/<Name>/`.
 - `src/lib/hooks/*` — every server call (TanStack Query) → `src/lib/api.ts`. Components don't call the API directly.
-- `src/components/` — cross-page pieces (app shell, diff viewer, eval pieces shared by the Evals tab and `/eval/:agentId`: `EvalCaseModal`, `RunsTable`, `CompareModal`, `RunEvalButton`).
+- `src/components/` — cross-page pieces (app shell, diff viewer, `FindingCard` and `RunTraceDrawer` shared by the PR page and the multi-agent results, eval pieces shared by the Evals tab and `/eval/:agentId`: `EvalCaseModal`, `RunsTable`, `CompareModal`, `RunEvalButton`).
 - `src/vendor/ui/` — design system `@devdigest/ui`; `src/vendor/shared/` — contracts copy.
 - `messages/en/<namespace>.json` — UI strings (next-intl).
 
