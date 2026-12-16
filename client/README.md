@@ -54,6 +54,11 @@ flowchart TD
   EVALAGENT -->|"GET /agents/:id/eval-cases · /agents/:id/eval-runs · /eval-runs/:id<br/>POST /agents/:id/eval-runs"| API
 ```
 
+**Multi-Agent Review** (spec [`../specs/2026-12-15-multi-agent-review.md`](../specs/2026-12-15-multi-agent-review.md)):
+pick agents in Run Review on the PR page or on Configure run, then compare their
+findings in Columns or Tabs. Routes, URL state, polling and the picker:
+[`docs/multi-agent-ui.md`](docs/multi-agent-ui.md).
+
 **Eval pipeline** (spec [`../specs/2026-12-10-eval-pipeline.md`](../specs/2026-12-10-eval-pipeline.md),
 details in [`docs/eval-ui.md`](docs/eval-ui.md)):
 
