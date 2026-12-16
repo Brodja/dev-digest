@@ -238,31 +238,31 @@ Routes: the first four of the spec's table.
 ## 13. Traceability
 | ID | Tasks | Tests / checks | Commit |
 |----|-------|----------------|--------|
-| AC-1 | T2 | H1 | — |
-| AC-2 | T2 | H2 | — |
-| AC-3 | T2 | H3 | — |
-| AC-4 | T5 | H4 | — |
-| AC-5 (part) | T5 | H5 | — |
-| AC-6 (part) | T5 | H6 | — |
-| AC-7 | T5, T6 | H7 | — |
-| AC-8 | T6 | H8 | — |
-| AC-9 | T3, T4, T6 | H9 | — |
-| AC-10 | T3, T4, T5, T6 | H10 | — |
-| AC-11 | T3, T6 | H11 | — |
-| AC-12 | T4, T6 | H12 | — |
-| AC-13 | T4, T5, T6 | H13 | — |
-| AC-14 | T3, T5, T6 | H14 | — |
-| NFR-1 (part) | T2, T6 | H15 | — |
-| NFR-2 (part) | T2, T5, T6 | H16 | — |
-| NFR-3 | T1, T3 | H17, §9 | — |
-| C-1 | T1, T2, T5 | H18 | — |
-| C-2 | T1, T2 | H19, §9 | — |
-| C-3 | T1, T6 | H20 | — |
-| C-4 | T1, T6 | H21 | — |
-| C-5 | T1, T6 | H22 | — |
-| C-6 | T1, T6 | H23 | — |
-| C-7 | T1, T3, T6 | H24 | — |
-| C-10 | T5, T6 | H25 | — |
-| U-1 | T2, T5 | H1 (via AC-1) | — |
-| U-2 | T2, T5 | H3 (via AC-3) | — |
-| U-4 | T6 | H9 (via AC-9) | — |
+| AC-1 | T2 | H1 | 2e40bb4 |
+| AC-2 | T2 | H2 | 2e40bb4 |
+| AC-3 | T2 | H3 | 2e40bb4 |
+| AC-4 | T5 | H4 | 2e40bb4 |
+| AC-5 (part) | T5 | H5 | 2e40bb4 |
+| AC-6 (part) | T5 | H6 | 2e40bb4 |
+| AC-7 | T5, T6 | H7 | 2e40bb4 |
+| AC-8 | T6 | H8 | 2e40bb4 |
+| AC-9 | T3, T4, T6 | H9 | 2e40bb4 |
+| AC-10 | T3, T4, T5, T6 | H10 | 2e40bb4 |
+| AC-11 | T3, T6 | H11 | 2e40bb4 |
+| AC-12 | T4, T6 | H12 | 2e40bb4 |
+| AC-13 | T4, T5, T6 | H13 | 2e40bb4 |
+| AC-14 | T3, T5, T6 | H14 | 2e40bb4 |
+| NFR-1 (part) | T2, T6 | H15 | 2e40bb4 |
+| NFR-2 (part) | T2, T5, T6 | H16 | 2e40bb4 |
+| NFR-3 | T1, T3 | H17, §9 | 2e40bb4 |
+| C-1 | T1, T2, T5 | H18 | 2e40bb4 |
+| C-2 | T1, T2 | H19, §9 | 2e40bb4 |
+| C-3 | T1, T6 | H20 | 2e40bb4 |
+| C-4 | T1, T6 | H21 | 2e40bb4 |
+| C-5 | T1, T6 | H22 | 2e40bb4 |
+| C-6 | T1, T6 | H23 | 2e40bb4 |
+| C-7 | T1, T3, T6 | H24 | 2e40bb4 |
+| C-10 | T5, T6 | H25 | 2e40bb4 |
+| U-1 | T2, T5 | H1 (via AC-1) | 2e40bb4 |
+| U-2 | T2, T5 | H3 (via AC-3) | 2e40bb4 |
+| U-4 | T6 | H9 (via AC-9) | 2e40bb4 |
