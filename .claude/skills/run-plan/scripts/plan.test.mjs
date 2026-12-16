@@ -4,11 +4,12 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import {
   idsIn, hsIn, parseHandoff, parsePlan, parseSpec, specCandidates, specText, sliceTasks, sliceHandoff,
   ownsMatch, ownedBy, untraced, groupsDisjoint, packagesOf, preflightReport, formatPreflight, runsIntegration,
   taskRefs, parseDecisions, decisionsFor, handoffSides, itemSides, splitCommand, notRunnable, extraChecks,
+  suiteOf, uncoveredSuites, planPackages,
   pathAliases, expandAlias, TEST_PATHS, TEST_SIDES,
 } from './plan.mjs';
 
@@ -194,6 +195,44 @@ describe('parseSpec', () => {
     assert.match(s.items.get('U-1').text, /never as HTML/);
     assert.deepEqual(s.items.get('EC-1').links, ['AC-1']);
   });
+  test('a blank line does not end an item: the Verify, table and paragraph after a nested list stay in it', () => {
+    const ac1 = [
+      '- **AC-1** (US-1) The API shall accept a file only when all of these hold:',
+      '  - rule one;',
+      '  - rule two.',
+      '',
+      '  A file that breaks rule one is ignored.',
+      '',
+      '  | Step | Token |',
+      '  |------|-------|',
+      '  | read | `repo` |',
+      '',
+      '  *Verify:* unit — one case per rule.',
+    ];
+    const ac2 = ['- **AC-2** The last one before the limits:', '  - a rule.', '', '  *Verify:* e2e — it shows.'];
+    const ac3 = ['- **AC-3** The last one of its phase.', '  *Verify:* unit — it runs.'];
+    const s = parseSpec([
+      '### P1 — First', '', ...ac1, ...ac2, '',
+      'Limits of P1 (no AC removes them):', '- **L-1** *Edited file.* As typed.', '', ...ac3, '', '',
+      '#### Wizard', '', 'Text of the next part.', '',
+    ].join('\r\n'));
+    assert.equal(s.items.get('AC-1').text, ac1.join('\n'));
+    assert.equal(s.items.get('AC-2').text, ac2.join('\n'), 'the limits after it belong to no item');
+    assert.equal(s.items.get('AC-3').text, ac3.join('\n'), 'the heading after it ends it');
+    assert.equal(specText(s, ['AC-1', 'AC-3']), [...ac1, ...ac3].join('\n'));
+  });
+  test('every AC of the real specs comes with exactly one Verify and no text from outside the item', () => {
+    const dir = new URL('../../../../specs/', import.meta.url);
+    const files = readdirSync(dir).filter((f) => /^\d{4}-.*\.md$/.test(f));
+    assert.ok(files.length >= 5);
+    for (const f of files) {
+      const items = [...parseSpec(readFileSync(new URL(f, dir), 'utf8')).items.values()];
+      for (const it of items.filter((i) => i.kind !== 'C')) {
+        if (it.kind === 'AC') assert.equal(it.text.match(/\*Verify:\*/g)?.length, 1, `${f} ${it.id}`);
+        assert.ok(it.text.split('\n').slice(1).every((l) => !/^\S/.test(l)), `${f} ${it.id} has an unindented line`);
+      }
+    }
+  });
   test('an open [NEEDS CLARIFICATION] is found with its line', () => {
     const s = parseSpec('Status: approved\n- **AC-1** x [NEEDS CLARIFICATION: which?]\n');
     assert.deepEqual(s.clarifications.map((c) => c.line), [2]);
@@ -363,40 +402,104 @@ describe('§9 checks that are not vitest or typecheck (retro 008/009)', () => {
     }
     assert.equal(notRunnable(splitCommand(`${DEPCRUISE} --focus src/modules --output-type err`)), null);
   });
-  test('the fixture §9 has suites and manual lines only: nothing extra to run', () => {
-    assert.deepEqual(plan().s9.checks, []);
+  /** The checks of the lines a test adds: those after the fixture's own two manual lines. */
+  const added = (p) => p.s9.checks.slice(plan().s9.checks.length);
+
+  test('the fixture §9 has suites and manual lines only: nothing to run, the manual lines listed', () => {
+    assert.deepEqual(plan().s9.checks.map((c) => [c.cmd, c.line, c.skip]), [
+      [null, 'manual: open /samples in the browser and take a screenshot', 'a manual check — a person does it'],
+      [null, 'manual (stack): `curl -s http://localhost:3001/samples` returns the seeded rows', 'a manual check — a person does it'],
+    ]);
   });
   test('a git diff and the depcruise gate in §9 become checks with what the plan expects of them', () => {
     const p = withS9(`- NFR-1: \`${NFR8}\` prints nothing\n- \`${DEPCRUISE}\`: 0 errors, ≤ 20 warnings\n- \`git diff --no-index server/a.ts client/a.ts\` prints nothing`);
-    assert.deepEqual(p.s9.checks.map((c) => [c.cmd, c.expect, c.skip]), [
+    assert.deepEqual(added(p).map((c) => [c.cmd, c.expect, c.skip]), [
       [NFR8, { kind: 'empty' }, null],
       [DEPCRUISE, { kind: 'violations', errors: 0, warnings: 20 }, null],
       ['git diff --no-index server/a.ts client/a.ts', { kind: 'empty' }, null],
     ]);
-    assert.deepEqual(p.s9.checks[0].ids, ['NFR-1']);
+    assert.deepEqual(added(p)[0].ids, ['NFR-1']);
   });
-  test('suites, manual and stack lines, checks.mjs and bare file names are not checks', () => {
-    const p = withS9('- `pnpm -C server typecheck` · `pnpm -C server exec vitest run --exclude \'**/*.it.test.ts\'`\n- Baseline: OLD failures (`checks.mjs baseline`), see `server/INSIGHTS.md`\n- manual (stack): `curl -s http://localhost:3001/x`\n- `node .claude/skills/run-plan/scripts/checks.mjs full --plan p`');
-    assert.deepEqual(p.s9.checks, []);
+  test('suites, this run itself (`checks.mjs baseline` / `full`) and bare file names are not checks', () => {
+    const p = withS9('- `pnpm -C server typecheck` · `pnpm -C server exec vitest run --exclude \'**/*.it.test.ts\'`\n- Baseline: OLD failures (`checks.mjs baseline`), see `server/INSIGHTS.md`\n- `node .claude/skills/run-plan/scripts/checks.mjs full --plan p`');
+    assert.deepEqual(added(p), []);
+  });
+  test('suiteOf: the typecheck and vitest commands `full` runs itself, and nothing that only looks like one', () => {
+    const of = (cmd) => { const s = suiteOf(cmd); return s && [s.pkg, s.it]; };
+    assert.deepEqual(of('pnpm -C mcp-server typecheck'), ['mcp-server', false]);
+    assert.deepEqual(of('pnpm -C mcp-server test'), ['mcp-server', false]);
+    assert.deepEqual(of('npm --prefix reviewer-core run typecheck'), ['reviewer-core', false]);
+    assert.deepEqual(of('npm --prefix reviewer-core test'), ['reviewer-core', false]);
+    assert.deepEqual(of('npm --prefix e2e run typecheck'), ['e2e', false]);
+    assert.deepEqual(of("pnpm -C server exec vitest run --exclude '**/*.it.test.ts'"), ['server', false]);
+    assert.deepEqual(of('pnpm -C server exec vitest run .it.test'), ['server', true]);
+    assert.deepEqual(of('pnpm -C server test'), ['server', true]);
+    for (const no of ['pnpm -C server test:e2e', 'npm --prefix e2e test', 'pnpm -C server exec vitest bench', 'pnpm -C other test', 'pnpm -r test']) assert.equal(of(no), null, no);
+  });
+  test('a package whose suite §9 names is checked even when no task owns it (plans 018, 020: mcp-server)', () => {
+    assert.deepEqual(planPackages(plan()), ['server', 'client']);
+    const p = withS9('- Contract readers: `pnpm -C mcp-server typecheck` · `pnpm -C mcp-server test`');
+    assert.deepEqual(planPackages(p), ['server', 'client', 'mcp-server']);
+    assert.deepEqual(preflightReport({ plan: p, spec: spec() }).packages, ['server', 'client', 'mcp-server']);
+    assert.deepEqual(added(p), [], 'it runs as a suite, not as a check');
+  });
+  test('a suite this run leaves out is NOT RUN: --packages without it, integration tests without --it', () => {
+    const { suites } = withS9('- NFR-1: `pnpm -C mcp-server test` · `pnpm -C server exec vitest run .it.test` (Docker)').s9;
+    const left = (opts) => uncoveredSuites(suites, opts).map((c) => [c.cmd, c.ids, c.skip]);
+    assert.deepEqual(left({ packages: ['server', 'client', 'mcp-server'], it: true }), []);
+    assert.deepEqual(left({ packages: ['server', 'client'], it: false }), [
+      ['pnpm -C mcp-server test', ['NFR-1'], "mcp-server is not in this run's --packages"],
+      ['pnpm -C server exec vitest run .it.test', ['NFR-1'], 'integration tests are off in this run — pass --it (Docker)'],
+    ]);
+  });
+  test('a §9 line without a known command is listed with its text, whatever its form', () => {
+    const p = withS9([
+      '- Boundary (AC-2): the command of the spec with `HEAD` in place of `main...HEAD` prints nothing.',
+      '', 'Stack: the web app on its own port.',
+      '', '| What | How |', '|------|-----|', '| types | `pnpm -C server typecheck` |', '| looks | by eye |',
+    ].join('\n'));
+    assert.deepEqual(added(p).map((c) => [c.cmd, c.line.slice(0, 16), c.ids]), [
+      [null, 'Boundary (AC-2):', ['AC-2']],
+      [null, 'Stack: the web a', []],
+      [null, 'What | How |', []],
+      [null, 'looks | by eye |', []],
+    ]);
+    assert.ok(added(p).every((c) => /^no command the script knows/.test(c.skip)));
+  });
+  test('a manual or stack line is listed once, with the bullets under it; its commands never run', () => {
+    const p = withS9('- manual (stack): `git status --short` after the refresh:\n  - PR #1: one row\n  - `git diff main` is empty\n- open `x` at http://localhost:3000 - `git log`');
+    assert.deepEqual(added(p).map((c) => [c.cmd, c.line.slice(0, 14), c.skip]), [
+      [null, 'manual (stack)', 'a manual check — a person does it'],
+      [null, 'open `x` at ht', 'needs the running stack — a person does it'],
+    ]);
+  });
+  test('nested bullets: the introducing line is not a check, each bullet under it is; a wrapped command is whole', () => {
+    const p = withS9('- Gates:\n  - `git diff --name-only\n    main -- docs` prints\n    nothing\n  - ask the owner\n- `cd client && pnpm test` · `CI=1 pnpm -C client test`');
+    assert.deepEqual(added(p).map((c) => [c.cmd ?? c.line, c.expect?.kind ?? null, Boolean(c.skip)]), [
+      ['git diff --name-only main -- docs', 'empty', false],
+      ['ask the owner', null, true],
+      ['cd client && pnpm test', null, true],
+      ['CI=1 pnpm -C client test', null, true],
+    ]);
   });
   test('a command that may not run is listed with the reason, not dropped', () => {
     const p = withS9('- `pnpm -C server db:generate` prints nothing\n- `docker compose ps` lists the db');
-    assert.deepEqual(p.s9.checks.map((c) => c.cmd), ['pnpm -C server db:generate', 'docker compose ps']);
-    assert.ok(p.s9.checks.every((c) => /not on the read-only list/.test(c.skip)));
+    assert.deepEqual(added(p).map((c) => c.cmd), ['pnpm -C server db:generate', 'docker compose ps']);
+    assert.ok(added(p).every((c) => /not on the read-only list/.test(c.skip)));
   });
   test('a check-type §10 item takes the H number of the §9 line that cites its IDs (H21 / NFR-8)', () => {
     const p = withS9(`- NFR-1: \`${NFR8}\` prints nothing`, '- test-writer: **H4** NFR-1 · check · §9 command');
-    assert.deepEqual(p.s9.checks.map((c) => c.hs), [['H4']]);
+    assert.deepEqual(added(p).map((c) => c.hs), [['H4']]);
   });
   test('a check-type item with a command of its own is a check; one that no §9 line backs is listed without a command', () => {
     const own = withS9('', '- test-writer: **H4** NFR-1 · check · `git diff --name-only main -- docs` prints nothing');
-    assert.deepEqual(own.s9.checks.map((c) => [c.cmd, c.hs]), [['git diff --name-only main -- docs', ['H4']]]);
+    assert.deepEqual(added(own).map((c) => [c.cmd, c.hs]), [['git diff --name-only main -- docs', ['H4']]]);
     const lost = withS9('', '- test-writer: **H4** NFR-1 · check · §9 command');
-    assert.deepEqual(lost.s9.checks.map((c) => [c.cmd, c.hs, c.skip]), [[null, ['H4'], 'no §9 command cites NFR-1']]);
+    assert.deepEqual(added(lost).map((c) => [c.cmd, c.hs, c.skip]), [[null, ['H4'], 'no §9 command cites NFR-1']]);
   });
   test('an item of another level is not a check item', () => {
     const p = withS9('', '- test-writer: **H4** NFR-1 · unit · check the empty state');
-    assert.deepEqual(p.s9.checks, []);
+    assert.deepEqual(added(p), []);
   });
 });
 
