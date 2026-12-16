@@ -1,7 +1,9 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import type { RunSummary, RunTrace } from '@devdigest/shared';
+import type { Finding, RunSummary, RunTrace } from '@devdigest/shared';
+import type { FindingRow } from '../../../db/rows.js';
+import { insertFindings, insertReview, type ReviewRow } from './review.repo.js';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -173,7 +175,54 @@ export async function completeAgentRun(
       blockers: values.blockers ?? null,
       error: values.error ?? null,
     })
-    .where(eq(t.agentRuns.id, runId));
+    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.status, 'running')));
+}
+
+/**
+ * Finish a run successfully: update it to `done` FIRST (the update locks the row,
+ * and matches nothing after an earlier cancel), then store the review and its
+ * findings in the same transaction. Undefined when the run is no longer `running`.
+ */
+export async function finishAgentRun(
+  db: Db,
+  runId: string,
+  values: {
+    review: Parameters<typeof insertReview>[1];
+    findings: Finding[];
+    run: {
+      durationMs: number;
+      tokensIn: number;
+      tokensOut: number;
+      costUsd?: number | null;
+      findingsCount: number;
+      grounding: string;
+      score?: number | null;
+      blockers?: number | null;
+    };
+  },
+): Promise<{ review: ReviewRow; findings: FindingRow[] } | undefined> {
+  return db.transaction(async (tx) => {
+    const updated = await tx
+      .update(t.agentRuns)
+      .set({
+        status: 'done',
+        durationMs: values.run.durationMs,
+        tokensIn: values.run.tokensIn,
+        tokensOut: values.run.tokensOut,
+        costUsd: values.run.costUsd ?? null,
+        findingsCount: values.run.findingsCount,
+        grounding: values.run.grounding,
+        score: values.run.score ?? null,
+        blockers: values.run.blockers ?? null,
+        error: null,
+      })
+      .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.status, 'running')))
+      .returning({ id: t.agentRuns.id });
+    if (updated.length === 0) return undefined;
+    const review = await insertReview(tx, values.review);
+    const findings = await insertFindings(tx, review.id, values.findings);
+    return { review, findings };
+  });
 }
 
 /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */

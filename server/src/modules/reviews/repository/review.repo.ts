@@ -5,11 +5,14 @@ import type { Finding } from '@devdigest/shared';
 import type { FindingRow, PullRow } from '../../../db/rows.js';
 
 export type ReviewRow = typeof t.reviews.$inferSelect;
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+/** The pool or an open transaction: inside a transaction only `tx` may be used. */
+export type DbOrTx = Db | Tx;
 
 // ---- reviews + findings ---------------------------------------------------
 
 export async function insertReview(
-  db: Db,
+  db: DbOrTx,
   values: {
     workspaceId: string;
     prId: string;
@@ -27,7 +30,7 @@ export async function insertReview(
 }
 
 export async function insertFindings(
-  db: Db,
+  db: DbOrTx,
   reviewId: string,
   findings: Finding[],
 ): Promise<FindingRow[]> {

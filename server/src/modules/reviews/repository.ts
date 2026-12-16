@@ -1,7 +1,7 @@
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { PrIntentRow, PrIntentWrite } from '../../db/rows.js';
-import type { Finding, RunSummary, RunTrace } from '@devdigest/shared';
+import type { Finding, PrDetail, RunSummary, RunTrace } from '@devdigest/shared';
 
 /**
  * A2 — review data-access. The ONLY layer touching the DB for the review
@@ -22,6 +22,7 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
+import * as multiAgentRepo from './repository/multi-agent.repo.js';
 
 export class ReviewRepository {
   constructor(private db: Db) {}
@@ -169,6 +170,39 @@ export class ReviewRepository {
     },
   ): Promise<void> {
     return runRepo.completeAgentRun(this.db, runId, values);
+  }
+
+  /** Finish a run as `done` and store its review + findings in one transaction.
+   *  Undefined (nothing stored) when the run is no longer `running`. */
+  finishAgentRun(
+    runId: string,
+    values: Parameters<typeof runRepo.finishAgentRun>[2],
+  ): Promise<{ review: ReviewRow; findings: FindingRow[] } | undefined> {
+    return runRepo.finishAgentRun(this.db, runId, values);
+  }
+
+  /** One multi-agent run with one `running` agent run per agent, in `agents` order. */
+  createMultiAgentRun(
+    values: Parameters<typeof multiAgentRepo.createMultiAgentRun>[1],
+  ): Promise<{ id: string; runIds: string[] }> {
+    return multiAgentRepo.createMultiAgentRun(this.db, values);
+  }
+
+  getMultiAgentRun(workspaceId: string, id: string) {
+    return multiAgentRepo.getMultiAgentRun(this.db, workspaceId, id);
+  }
+
+  listMultiAgentRuns(workspaceId: string, repoId: string, limit: number) {
+    return multiAgentRepo.listMultiAgentRuns(this.db, workspaceId, repoId, limit);
+  }
+
+  agentRunAverages(workspaceId: string) {
+    return multiAgentRepo.agentRunAverages(this.db, workspaceId);
+  }
+
+  /** Store a fetched PR detail (files, commits, stats) in one locked transaction. */
+  savePullDetail(prId: string, detail: PrDetail): Promise<PullRow> {
+    return pullRepo.savePullDetail(this.db, prId, detail);
   }
 
   /** Record the head SHA a review ran against (PR-list freshness derivation). */

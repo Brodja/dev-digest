@@ -29,6 +29,30 @@ export async function loadDiff(
   return diffFromPrFiles(repo, pull.id);
 }
 
+/**
+ * Diff for a multi-agent launch: `loadDiff`, and when that gives no changed file,
+ * the PR's files and description from GitHub (stored with the PR, then read back
+ * like any stored file). Still none -> throws. Returns the PR row as stored, so
+ * the fetched description reaches the prompt (inside the existing untrusted blocks).
+ */
+export async function loadLaunchDiff(
+  container: Container,
+  repo: ReviewRepository,
+  workspaceId: string,
+  pull: PullRow,
+  repoRow: typeof schema.repos.$inferSelect,
+): Promise<{ diff: UnifiedDiff; pull: PullRow }> {
+  const local = await loadDiff(container, repo, workspaceId, pull, repoRow);
+  if (local.files.length > 0) return { diff: local, pull };
+
+  const gh = await container.github();
+  const detail = await gh.getPullRequest({ owner: repoRow.owner, name: repoRow.name }, pull.number);
+  const saved = await repo.savePullDetail(pull.id, detail);
+  const diff = await diffFromPrFiles(repo, pull.id);
+  if (diff.files.length === 0) throw new Error('the PR has no changed files');
+  return { diff, pull: saved };
+}
+
 /** Reconstruct a UnifiedDiff from persisted pr_files patches. */
 export async function diffFromPrFiles(repo: ReviewRepository, prId: string): Promise<UnifiedDiff> {
   const files = await repo.getPrFiles(prId);

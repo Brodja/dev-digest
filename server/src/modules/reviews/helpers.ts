@@ -2,18 +2,15 @@
  * Pure helpers for the review service (side-effect free; operate purely on
  * their arguments — no DB / network / `this`).
  */
-import type { Finding } from '@devdigest/shared';
 import type { FindingRow, PullRow, ReviewRow } from './repository.js';
+import { findingRowToDto, type ReviewDtoFinding } from '../_shared/finding-dto.js';
 
 // reduceReviews + sliceDiff live in @devdigest/reviewer-core (pure engine logic
 // shared with the CI runner); re-exported here for backward-compatible imports.
 export { reduceReviews, sliceDiff } from '@devdigest/reviewer-core';
 
-export interface ReviewDtoFinding extends Finding {
-  review_id: string;
-  accepted_at: string | null;
-  dismissed_at: string | null;
-}
+// Moved to modules/_shared so the multi-agent module can use them; re-exported.
+export { findingRowToDto, type ReviewDtoFinding } from '../_shared/finding-dto.js';
 
 export interface ReviewDto {
   id: string;
@@ -29,27 +26,6 @@ export interface ReviewDto {
   grounding?: string | null;
   created_at: string;
   findings: ReviewDtoFinding[];
-}
-
-export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
-  return {
-    id: row.id,
-    severity: row.severity as Finding['severity'],
-    category: row.category as Finding['category'],
-    title: row.title,
-    file: row.file,
-    start_line: row.startLine,
-    end_line: row.endLine,
-    rationale: row.rationale,
-    suggestion: row.suggestion ?? null,
-    confidence: row.confidence,
-    kind: (row.kind as Finding['kind']) ?? 'finding',
-    trifecta_components: (row.trifectaComponents as Finding['trifecta_components']) ?? null,
-    evidence: null,
-    review_id: row.reviewId,
-    accepted_at: row.acceptedAt?.toISOString() ?? null,
-    dismissed_at: row.dismissedAt?.toISOString() ?? null,
-  };
 }
 
 export function reviewToDto(
