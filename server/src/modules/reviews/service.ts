@@ -41,7 +41,8 @@ export class ReviewService {
   // ===========================================================================
 
   /**
-   * Resolve which agents to run. `all` → all enabled agents; else a single agent.
+   * Resolve which agents to run. `agentIds` → those agents, in order; `all` → all
+   * enabled agents; else a single agent.
    */
   async resolveTargets(
     workspaceId: string,
@@ -64,7 +65,7 @@ export class ReviewService {
       if (!agent) throw new NotFoundError('Agent not found');
       return [agent];
     }
-    throw new AppError('invalid_run_request', 'Provide agentId or all:true', 400);
+    throw new AppError('invalid_run_request', 'Provide agentId, all:true or agentIds', 400);
   }
 
   /** Delete a whole review run (one agent's pass) + its findings (cascade). */

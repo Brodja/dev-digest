@@ -4,6 +4,7 @@
 // - AC-13 (T2): picker rows sorted by name, enabled ticked at the start, the means joined by agent id, toggle / selectAll / clear
 // - AC-16: after a launch the PR's active runs, runs, reviews and the run list are stale
 // - AC-18 (T2): the run read stops polling when no column is running
+// - AC-26: it also stops after a 404 or 422 on a repeated read, though the kept data still has a running column
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { renderHook, waitFor, act, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -64,6 +65,24 @@ describe("multi-agent reads", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     await new Promise((r) => setTimeout(r, 2300));
     expect(calls).toHaveLength(1);
+  }, 8000);
+});
+
+describe("useMultiAgentRun after the run is gone", () => {
+  it.each([404, 422])("a %i on a repeated read ends the polling, though the kept data has a running column", async (status) => {
+    const running = makeRun({ id: uid(900), columns: [makeColumn(1, { status: "running", score: null })] });
+    let reads = 0;
+    const calls = stubApi(() => (reads++ === 0 ? { body: running } : { status, body: errBody("x", "gone") }));
+    const client = lenient();
+    const { result } = renderHook(() => useMultiAgentRun(uid(900)), { wrapper: wrapper(client) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await act(() => client.refetchQueries({ queryKey: ["multi-agent-run"] }));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    // the last data is kept, so only the error can stop the reading
+    expect(result.current.data?.columns[0]?.status).toBe("running");
+    await new Promise((r) => setTimeout(r, 2300));
+    // the first read and the failed one; none after it
+    expect(calls).toHaveLength(2);
   }, 8000);
 });
 

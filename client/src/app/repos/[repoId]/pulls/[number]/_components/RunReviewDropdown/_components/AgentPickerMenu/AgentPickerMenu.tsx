@@ -1,5 +1,6 @@
 /* AgentPickerMenu — the open menu of RunReviewDropdown. Mounted only while open, so
-   each opening starts with the enabled agents ticked. */
+   each opening starts with the enabled agents ticked; after a failed launch, with the
+   agents of that launch. */
 "use client";
 
 import React from "react";
@@ -14,18 +15,21 @@ export function AgentPickerMenu({
   warnMerged,
   busy,
   error,
+  initialIds,
   onLaunch,
   onConfigure,
 }: {
   warnMerged: boolean;
   busy: boolean;
   error: Error | null;
+  /** The agents ticked at opening; null = the enabled ones. */
+  initialIds: readonly string[] | null;
   onLaunch: (agentIds: string[]) => void;
   onConfigure: () => void;
 }) {
   const t = useTranslations("runs");
   const tp = useTranslations("prReview");
-  const { agents, rows, tickedIds, toggle, selectAll, clear } = useAgentPicker();
+  const { agents, rows, tickedIds, toggle, selectAll, clear } = useAgentPicker(initialIds);
   const none = tickedIds.length === 0;
 
   let listBody: React.ReactNode;

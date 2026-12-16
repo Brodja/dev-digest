@@ -2,6 +2,7 @@
 // - AC-22: one tab per agent with its score; the selected agent's score, summary, duration, cost and finding cards
 // - AC-22 / U-1: a finding shows category, confidence, rationale and suggested fix; no summary -> "No summary."
 // - AC-22: switching Columns -> Tabs -> Columns shows the same run and sends no POST
+// - AC-22: ArrowRight / ArrowLeft select the next / previous tab, wrap at the ends and move the focus; the tab list is named and each tab is tied to the panel
 // - AC-23: Accept sends one accept request and the "accepted" mark shows after the run is read again; then Turn into eval case opens the case modal
 // - AC-23: Learn and Reply to author are visible, disabled, and a click sends no request
 // - NFR-4: rationale and suggestion with HTML render without an <img> element
@@ -117,6 +118,40 @@ describe("TabsView", () => {
     expect(posts(calls)).toHaveLength(0);
     expect(new Set(calls.filter((c) => c.path.startsWith("/multi-agent-runs/")).map((c) => c.path))).toEqual(new Set([`/multi-agent-runs/${RUN_ID}`]));
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("AC-22: the arrow keys move between the tabs; the tab list has a name and the panel belongs to the selected tab", async () => {
+    const three = run();
+    api([{ ...three, agent_count: 3, columns: [...three.columns, makeColumn(3, { agent_name: "Gamma", score: 70, findings: [] })] }]);
+    mount();
+    expect(await screen.findByRole("tablist", { name: "Agents" })).toBeInTheDocument();
+    const tab = (name: RegExp) => screen.getByRole("tab", { name });
+    const expectSelected = async (name: RegExp) => {
+      await waitFor(() => expect(tab(name)).toHaveAttribute("aria-selected", "true"));
+      // the focus follows the selection
+      expect(tab(name)).toHaveFocus();
+      // only the selected tab is in the Tab order
+      expect(screen.getAllByRole("tab").filter((b) => b.tabIndex === 0)).toEqual([tab(name)]);
+      // the panel is named by the selected tab, and the tab points at the panel
+      const panel = screen.getByRole("tabpanel", { name });
+      expect(tab(name)).toHaveAttribute("aria-controls", panel.id);
+    };
+
+    tab(/Alpha/).focus();
+    await expectSelected(/Alpha/);
+    fireEvent.keyDown(tab(/Alpha/), { key: "ArrowRight" });
+    await expectSelected(/Beta/);
+    fireEvent.keyDown(tab(/Beta/), { key: "ArrowLeft" });
+    await expectSelected(/Alpha/);
+    // the first tab wraps to the last one, and back
+    fireEvent.keyDown(tab(/Alpha/), { key: "ArrowLeft" });
+    await expectSelected(/Gamma/);
+    fireEvent.keyDown(tab(/Gamma/), { key: "ArrowRight" });
+    await expectSelected(/Alpha/);
+    // another key selects nothing
+    router.replace.mockClear();
+    fireEvent.keyDown(tab(/Alpha/), { key: "ArrowDown" });
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("AC-23: Accept -> one request, the accepted mark after the re-read, then Turn into eval case opens the modal", async () => {

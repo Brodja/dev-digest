@@ -26,8 +26,9 @@ export function RunReviewDropdown({
   const t = useTranslations("prReview");
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
-  // The trigger stays mounted, so a launch still navigates after the menu closed.
-  const { launch, busy, error } = useLaunchMultiAgent(repoId, prId);
+  // The trigger stays mounted, so a launch still navigates after the menu closed. Its
+  // error is shown only in the menu, so a failure opens the menu again.
+  const { launch, busy, error, failedIds } = useLaunchMultiAgent(repoId, prId, () => setOpen(true));
 
   React.useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -54,6 +55,7 @@ export function RunReviewDropdown({
           warnMerged={warnMerged}
           busy={busy}
           error={error}
+          initialIds={failedIds}
           onLaunch={launch}
           onConfigure={() => setOpen(false)}
         />

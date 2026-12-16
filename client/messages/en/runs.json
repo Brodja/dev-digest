@@ -167,6 +167,7 @@
     "view": "View",
     "columns": "Columns",
     "tabs": "Tabs",
+    "agentTabs": "Agents",
     "deletedAgent": "Deleted agent",
     "runFailed": "Run failed",
     "cancel": "Cancel",

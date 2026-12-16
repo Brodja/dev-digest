@@ -10,9 +10,8 @@ import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import RunTraceDrawer from "@/components/RunTraceDrawer";
-import { ApiError } from "@/lib/api";
 import { usePulls } from "@/lib/hooks/core";
-import { useMultiAgentRun, useMultiAgentRuns } from "@/lib/hooks/multi-agent";
+import { isRunNotFound, useMultiAgentRun, useMultiAgentRuns } from "@/lib/hooks/multi-agent";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { ColumnsView } from "./_components/ColumnsView";
 import { Disagreements } from "./_components/Disagreements";
@@ -51,7 +50,6 @@ export function RunResultsView({ repoId, runId }: { repoId: string; runId: strin
     );
   }
 
-  const status = run.error instanceof ApiError ? run.error.status : 0;
   if (run.isLoading) {
     return (
       <AppShell crumb={crumb}>
@@ -62,7 +60,7 @@ export function RunResultsView({ repoId, runId }: { repoId: string; runId: strin
       </AppShell>
     );
   }
-  if (status === 404 || status === 422) {
+  if (isRunNotFound(run.error)) {
     return (
       <AppShell crumb={crumb}>
         <EmptyState

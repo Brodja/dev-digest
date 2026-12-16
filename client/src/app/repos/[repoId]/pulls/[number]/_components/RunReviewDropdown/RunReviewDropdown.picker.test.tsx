@@ -5,7 +5,7 @@
 // - AC-15: no tick -> the run button is disabled and a click sends no POST; one tick -> enabled
 // - AC-16 / EC-17: two clicks in one tick send one POST with agentIds in list order; the menu closed meanwhile still navigates
 // - AC-16: after the launch the PR's active runs, runs, reviews and the run list are stale
-// - AC-26: a failed launch keeps the menu open with the same ticks and shows the error
+// - AC-26: a failed launch keeps the menu open with the same ticks and shows the error; a menu closed meanwhile opens again
 // - NFR-4: an agent name and a launch error with HTML render as text
 // - NFR-5: renders under a message provider that throws on a missing key
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
@@ -183,6 +183,31 @@ describe("RunReviewDropdown picker", () => {
     expect(push).not.toHaveBeenCalled();
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
     await waitFor(() => expect(runBtn(1)).toBeEnabled()); // the user can try again
+  });
+
+  it("AC-26: the menu closed during the request, then a 500 -> it opens again with the error and the same ticks", async () => {
+    api();
+    let reply!: (r: Response) => void;
+    const held = new Promise<Response>((r) => (reply = r));
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", (u: string, i?: RequestInit) => (i?.method === "POST" ? held : base(u, i)));
+    await openMenu();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Zeta" })); // untick an enabled agent
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mid" })); // tick a disabled one
+    fireEvent.click(runBtn(2));
+    fireEvent.mouseDown(document.body); // close by a click outside
+    // the menu is gone while the launch is still held
+    expect(screen.queryByRole("checkbox", { name: "Alpha" })).toBeNull();
+
+    reply(new Response(JSON.stringify(errBody("boom", "launch is down")), { status: 500 }));
+    // the failure brings the menu back with the error in it
+    expect(await screen.findByRole("alert")).toHaveTextContent("launch is down");
+    // the ticks are those of the failed launch, not the default ones
+    const ticks = async (name: string) => (await screen.findByRole("checkbox", { name })).getAttribute("aria-checked");
+    expect([await ticks("Alpha"), await ticks("Mid"), await ticks("Zeta")]).toEqual(["true", "true", "false"]);
+    // the user can try again, and nothing was opened
+    expect(runBtn(2)).toBeEnabled();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("NFR-4: an agent name with HTML is text", async () => {

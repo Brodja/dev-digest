@@ -1,6 +1,8 @@
-/* TabsView — frame lab-mar-5: one tab per agent, the selected agent's summary and finding cards. */
+/* TabsView — frame lab-mar-5: one tab per agent, the selected agent's summary and finding cards.
+   ← and → select the previous or next tab and move the focus there; only the selected tab is in the Tab order. */
 "use client";
 
+import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, CircularScore, Icon } from "@devdigest/ui";
 import type { AgentColumn, MultiAgentRun } from "@devdigest/shared";
@@ -30,21 +32,38 @@ export function TabsView({
 }) {
   const t = useTranslations("runs");
   const action = useFindingAction();
+  const baseId = React.useId();
   const col: AgentColumn | undefined = run.columns.find((c) => c.run_id === selected) ?? run.columns[0];
   if (!col) return null;
   const name = (c: AgentColumn) => c.agent_name ?? t("results.deletedAgent");
+  const tabId = (c: AgentColumn) => `${baseId}-tab-${c.run_id}`;
+  const panelId = `${baseId}-panel`;
+
+  // From the focused tab, not the selected one: the URL changes a moment after a key press.
+  const onTabKey = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const next = run.columns[(index + step + run.columns.length) % run.columns.length];
+    if (step === 0 || !next) return;
+    e.preventDefault();
+    document.getElementById(tabId(next))?.focus();
+    onSelect(next.run_id);
+  };
 
   return (
     <div style={s.root}>
-      <div style={s.tabs} role="tablist">
-        {run.columns.map((c) => (
+      <div style={s.tabs} role="tablist" aria-label={t("results.agentTabs")}>
+        {run.columns.map((c, i) => (
           <button
             key={c.run_id}
+            id={tabId(c)}
             type="button"
             role="tab"
             aria-selected={c.run_id === col.run_id}
+            aria-controls={panelId}
+            tabIndex={c.run_id === col.run_id ? 0 : -1}
             style={s.tab(c.run_id === col.run_id)}
             onClick={() => onSelect(c.run_id)}
+            onKeyDown={(e) => onTabKey(e, i)}
           >
             <Icon.Cpu size={14} />
             {name(c)}
@@ -53,7 +72,7 @@ export function TabsView({
         ))}
       </div>
 
-      <div style={s.panel} role="tabpanel">
+      <div style={s.panel} role="tabpanel" id={panelId} aria-labelledby={tabId(col)}>
         <div style={s.card}>
           {col.score === null ? <span style={s.noScore}>—</span> : <CircularScore score={col.score} size={44} />}
           <div style={s.main}>

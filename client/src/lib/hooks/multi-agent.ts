@@ -1,17 +1,23 @@
 /* hooks/multi-agent.ts — reads and the launch of the Multi-Agent Review screens.
-   Not re-exported by hooks/index.ts (feature B adds its own line there). Every
-   read: retry false, staleTime 0 — a run is always read fresh when a page opens. */
+   Import from this file: hooks/index.ts does not re-export it, because a parallel
+   branch edits that barrel too and one more line there would be a merge conflict.
+   Every read: retry false, staleTime 0 — a run is always read fresh when a page opens. */
 "use client";
 
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { useAgents } from "./agents";
 import { MULTI_AGENT_RUN_KEY, MULTI_AGENT_RUNS_KEY, useRunReview } from "./reviews";
 import type { AgentEstimates, MultiAgentRun, MultiAgentRunList } from "@devdigest/shared";
 
 const POLL_MS = 2000;
+
+/** The run does not exist (404) or its id is not a uuid (422): reading it again cannot help. */
+export function isRunNotFound(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 422);
+}
 
 /** One run with its columns and groups. Polls while a column is `running`. */
 export function useMultiAgentRun(id: string) {
@@ -21,10 +27,12 @@ export function useMultiAgentRun(id: string) {
     enabled: !!id,
     retry: false,
     staleTime: 0,
-    // A failed repeated read keeps `data`, so the reading goes on by itself;
-    // a failed first read has no data and is not repeated.
+    // A failed repeated read keeps `data`, so the reading goes on by itself, unless
+    // the run is gone; a failed first read has no data and is not repeated.
     refetchInterval: (query) =>
-      query.state.data?.columns.some((c) => c.status === "running") ? POLL_MS : false,
+      !isRunNotFound(query.state.error) && query.state.data?.columns.some((c) => c.status === "running")
+        ? POLL_MS
+        : false,
   });
 }
 
@@ -59,12 +67,12 @@ export interface PickerRow {
   avgCostUsd: number | null;
 }
 
-/** Agent rows (by name, then id) with their means and the ticks. */
-export function useAgentPicker() {
+/** Agent rows (by name, then id) with their means and the ticks. `initialIds`: the agents ticked at the start. */
+export function useAgentPicker(initialIds: readonly string[] | null = null) {
   const agents = useAgents();
   const estimates = useAgentEstimates();
   // null = untouched: the enabled agents are ticked.
-  const [ticks, setTicks] = React.useState<ReadonlySet<string> | null>(null);
+  const [ticks, setTicks] = React.useState<ReadonlySet<string> | null>(() => (initialIds ? new Set(initialIds) : null));
 
   const rows = React.useMemo<PickerRow[]>(() => {
     const byAgent = new Map((estimates.data?.estimates ?? []).map((e) => [e.agent_id, e]));
@@ -102,8 +110,11 @@ export function useAgentPicker() {
   return { agents, rows, tickedIds, toggle, selectAll, clear };
 }
 
-/** Launch one multi-agent review and open its results page; a second call is ignored. */
-export function useLaunchMultiAgent(repoId: string, prId: string | null) {
+/**
+ * Launch one multi-agent review and open its results page; a second call is ignored.
+ * After a failure `failedIds` holds the agents of that launch, until the next one.
+ */
+export function useLaunchMultiAgent(repoId: string, prId: string | null, onFailed?: () => void) {
   const router = useRouter();
   const run = useRunReview();
   const lock = React.useRef(false);
@@ -123,10 +134,16 @@ export function useLaunchMultiAgent(repoId: string, prId: string | null) {
         },
         onError: () => {
           lock.current = false;
+          onFailed?.();
         },
       },
     );
   };
 
-  return { launch, busy: run.isPending || run.isSuccess, error: run.error };
+  return {
+    launch,
+    busy: run.isPending || run.isSuccess,
+    error: run.error,
+    failedIds: run.isError ? run.variables.agentIds : null,
+  };
 }

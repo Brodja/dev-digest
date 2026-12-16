@@ -72,6 +72,7 @@ flowchart TB
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    multiAgent["multi-agent<br/>/multi-agent-runs/:id · /repos/:id/multi-agent-runs<br/>/multi-agent/estimates"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills (GET · PUT · POST)"]
