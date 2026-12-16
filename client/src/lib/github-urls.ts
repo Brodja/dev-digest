@@ -35,3 +35,13 @@ export function githubBlobUrl(
   }
   return url;
 }
+
+/** The url when it leads to github.com over https, else null: API text never becomes a link on its own. */
+export function safeGithubUrl(url: string | null | undefined): string | null {
+  return typeof url === "string" && url.startsWith(`${HOST}/`) ? url : null;
+}
+
+/** https://github.com/{owner}/{repo}/settings/secrets/actions */
+export function githubSecretsUrl(repoFullName: string): string {
+  return `${HOST}/${repoFullName}/settings/secrets/actions`;
+}

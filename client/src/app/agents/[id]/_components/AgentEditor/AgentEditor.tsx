@@ -1,6 +1,7 @@
 /* AgentEditor — the agent editor shell: Config (model + system prompt),
-   Skills (linked skills, server/specs/002-skills.md), Context (attached documents) and Evals
-   (eval cases, runs, compare). Later milestones add Stats/CI tabs. Tab state lives in ?tab=. */
+   Skills (linked skills, server/specs/002-skills.md), Context (attached documents), Evals
+   (eval cases, runs, compare) and CI (installations, "Fail CI on", CI runs). A later milestone adds
+   Stats. Tab state lives in ?tab=. */
 "use client";
 
 import React from "react";
@@ -8,6 +9,7 @@ import { useTranslations } from "next-intl";
 import { Tabs } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
 import { ConfigTab } from "./_components/ConfigTab";
+import { CiTab } from "./_components/CiTab";
 import { ContextTab } from "./_components/ContextTab";
 import { EvalsTab } from "./_components/EvalsTab";
 import { SkillsTab } from "./_components/SkillsTab";
@@ -31,6 +33,8 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
         {tab === "skills" && <SkillsTab agentId={agent.id} />}
         {tab === "context" && <ContextTab agentId={agent.id} />}
         {tab === "evals" && <EvalsTab agent={agent} />}
+        {/* Keyed by agent: another agent is a new opening, with its own refresh. */}
+        {tab === "ci" && <CiTab key={agent.id} agent={agent} />}
       </div>
     </div>
   );
