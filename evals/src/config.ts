@@ -15,6 +15,12 @@ export const MAX_TURNS = Number(process.env.EVAL_MAX_TURNS ?? "8");
 export const EVAL_CONFIG = process.env.EVAL_CONFIG ?? "candidate";
 export const IS_BASELINE = EVAL_CONFIG === "baseline";
 
+// --- Time limits ------------------------------------------------------------
+/** vitest's limit for one eval (`testTimeout`): past it the test fails and its trace is lost. */
+export const TEST_TIMEOUT_MS = 240_000;
+/** Limit for the session of an activation case: below TEST_TIMEOUT_MS, so the case is still judged. */
+export const ACTIVATION_TIMEOUT_MS = 150_000;
+
 // --- Scoring / statistics thresholds ---------------------------------------
 export const DEFAULT_THRESHOLD = 0.6; // judge score gate for a quality case
 export const FLAKY_LOW = 0.2; // pass rate strictly inside (20%, 80%) is "flaky"

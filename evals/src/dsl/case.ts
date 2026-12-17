@@ -9,7 +9,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect } from "vitest";
-import { DEFAULT_THRESHOLD } from "../config.js";
+import { ACTIVATION_TIMEOUT_MS, DEFAULT_THRESHOLD } from "../config.js";
 import { skillTask, agentTask, workflowTask } from "../tasks.js";
 import { runClaude, type Result, type RunOptions } from "../runtime/run-claude.js";
 import { patternMatch } from "../scoring/pattern-match.js";
@@ -73,7 +73,7 @@ export type WorkflowCase =
     };
 
 /** Did a skill engage? Either an explicit Skill tool-call, or reading its SKILL.md. */
-export function activated(result: Result, skill: string): boolean {
+export function activated(result: Pick<Result, "skillsInvoked" | "filesRead">, skill: string): boolean {
   const bySkill = result.skillsInvoked.some((s) => s === skill || s.endsWith(`:${skill}`));
   const byRead = result.filesRead.some((f) => f.includes(`skills/${skill}/SKILL.md`));
   return bySkill || byRead;
@@ -119,6 +119,31 @@ function runQualityCases(artifact: string, cases: QualityCase[], task: Task): vo
 export const runSkillCases = (skill: string, cases: SkillCase[]) => runQualityCases(skill, cases, skillTask);
 export const runAgentCases = (agent: string, cases: AgentCase[]) => runQualityCases(agent, cases, agentTask);
 
+/** One activation case, without the vitest wrapper: the unit tests run it on a fake session. */
+export async function runActivationCase(c: Extract<WorkflowCase, { kind: "activation" }>): Promise<void> {
+  // Stop once the skill is engaged: what it does next is not under test and can outlast the test's
+  // limit. A session that never engages it is cut earlier than that limit and judged by its trace.
+  const result = await workflowTask(c.prompt, {
+    maxTurns: c.maxTurns,
+    stopWhen: (p) => activated(p, c.skill),
+    timeoutMs: ACTIVATION_TIMEOUT_MS,
+  });
+  logTrace(c.name, result);
+  const got = activated(result, c.skill);
+  try {
+    const detail = `skills: ${result.skillsInvoked.join(", ") || "(none)"} | reads: ${result.filesRead.join(", ")}`;
+    if (c.indicative && got !== c.shouldActivate) {
+      // Behaviour-shaped miss: the model did the work without invoking the Skill tool (or vice
+      // versa). Record it as a warning so the signal is visible without failing the gate.
+      console.warn(`⚠ indicative activation miss [${c.name}]: expected ${c.shouldActivate}, got ${got} — ${detail}`);
+    } else {
+      expect(got, detail).toBe(c.shouldActivate);
+    }
+  } finally {
+    record(c.name, { result });
+  }
+}
+
 export function runWorkflowCases(cases: WorkflowCase[]): void {
   for (const c of cases) {
     test(c.name, async () => {
@@ -136,21 +161,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           record(c.name, { result });
         }
       } else if (c.kind === "activation") {
-        const result = await workflowTask(c.prompt, { maxTurns: c.maxTurns });
-        logTrace(c.name, result);
-        const got = activated(result, c.skill);
-        try {
-          const detail = `skills: ${result.skillsInvoked.join(", ") || "(none)"} | reads: ${result.filesRead.join(", ")}`;
-          if (c.indicative && got !== c.shouldActivate) {
-            // Behaviour-shaped miss: the model did the work without invoking the Skill tool (or vice
-            // versa). Record it as a warning so the signal is visible without failing the gate.
-            console.warn(`⚠ indicative activation miss [${c.name}]: expected ${c.shouldActivate}, got ${got} — ${detail}`);
-          } else {
-            expect(got, detail).toBe(c.shouldActivate);
-          }
-        } finally {
-          record(c.name, { result });
-        }
+        await runActivationCase(c);
       } else if (c.kind === "trace") {
         // One session, many asserts — every provided expectation is checked against the same trace.
         // Stop as soon as ALL expectations are satisfied (e.g. doc read + subagent launched), so a
@@ -158,14 +169,11 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
         const subs = c.expectSubagents ?? [];
         const skls = c.expectSkills ?? [];
         const files = c.expectFilesRead ?? [];
-        const skillEngaged = (p: { skillsInvoked: string[]; filesRead: string[] }, skill: string) =>
-          p.skillsInvoked.some((s) => s === skill || s.endsWith(`:${skill}`)) ||
-          p.filesRead.some((f) => f.includes(`skills/${skill}/SKILL.md`));
         const result = await workflowTask(c.prompt, {
           maxTurns: c.maxTurns,
           stopWhen: (p) =>
             subs.every((s) => p.subagents.includes(s)) &&
-            skls.every((s) => skillEngaged(p, s)) &&
+            skls.every((s) => activated(p, s)) &&
             files.every((f) => p.filesRead.some((r) => r.includes(f))),
         });
         logTrace(c.name, result);
