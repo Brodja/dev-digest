@@ -1,6 +1,6 @@
 # Spec: Multi-Agent Review — several agents on one PR, side by side
 Spec ID: SPEC-2026-12-15-multi-agent-review
-Status: approved
+Status: implemented — plans 018–019 built and verified; live run with 5 agents, one cancelled; merged in PR #28 (2026-12-17)
 Supersedes: —
 Date: 2026-12-15 · Packages: server, client (reviewer-core is used as it is) · Sources: L07 lab, "Частина 2 — Multi-Agent Review" and the spec requirements of "Частина 1"; the user's decisions of 2026-12-15 (Clarifications); design: lab-mar-1-pr-agent-picker.png, lab-mar-2-configure-run-empty.png, lab-mar-3-configure-run-agents.png, lab-mar-4-results-columns.png, lab-mar-5-results-tabs.png; code: reviews module, observability contracts, eval scorer, PR page, sidebar
 

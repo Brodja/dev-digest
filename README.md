@@ -16,6 +16,7 @@ aliases, not published modules):
 | `reviewer-core/` | `@devdigest/reviewer-core`  | Pure review engine: diff → prompt → LLM → findings    | —    |
 | `e2e/`           | `@devdigest/e2e`            | Deterministic browser e2e (agent-browser)             | —    |
 | `mcp-server/`    | `@devdigest/mcp-server`     | Local stdio MCP adapter over the API (Claude Code)    | —    |
+| `agent-runner/`  | `@devdigest/agent-runner`   | CI runner: exported agents in GitHub Actions          | —    |
 | `server/src/vendor/shared` | `@devdigest/shared` | Zod contracts shared across every package             | —    |
 
 `repo-intel` (the codebase indexer that powers the **Indexed** badge and feeds
@@ -63,7 +64,8 @@ Each package has its own README with deeper diagrams:
 [`server`](server/README.md) (API map) ·
 [`reviewer-core`](reviewer-core/README.md) (review pipeline) ·
 [`e2e`](e2e/README.md) ·
-[`mcp-server`](mcp-server/README.md) (MCP tools for Claude Code).
+[`mcp-server`](mcp-server/README.md) (MCP tools for Claude Code) ·
+[`agent-runner`](agent-runner/README.md) (CI runner).
 
 ## What works on day 1
 
@@ -89,6 +91,18 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
 | M8 | Plugin export/import · Agent performance dashboard · weekly digest |
+
+Built in lab L07:
+
+- **Multi-agent review** (M7) — run any set of agents on one PR in parallel and
+  compare their findings side by side, with the places where they disagree.
+  [Spec](specs/2026-12-15-multi-agent-review.md) ·
+  [server](server/docs/multi-agent.md) · [screens](client/docs/multi-agent-ui.md)
+- **Export to CI** (M6) — put an agent into a GitHub repository (a PR or a zip),
+  where it reviews every PR in GitHub Actions; the CI Runs page shows the results.
+  Build the runner first: `pnpm -C agent-runner build`.
+  [Spec](specs/2026-12-15-export-to-ci.md) ·
+  [server](server/docs/export-to-ci.md) · [screens](client/docs/ci-ui.md)
 
 ## Prerequisites
 
@@ -146,6 +160,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | server integration (real Postgres) | `server-integration.yml` | yes |
 | reviewer-core (engine) | `reviewer-core.yml` | no |
 | mcp-server (MCP adapter, fake API) | `mcp-server.yml` | no |
+| agent-runner (CI runner, stub LLM) | `agent-runner.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
