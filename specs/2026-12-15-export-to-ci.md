@@ -1,6 +1,6 @@
 # Spec: Export to CI — run a DevDigest agent on every PR in GitHub Actions
 Spec ID: SPEC-2026-12-15-export-to-ci
-Status: approved
+Status: implemented — plans 020–022 built and verified; live check in a separate test repository (two agents, required check blocks the merge); merged in PR #29 (2026-12-17)
 Supersedes: —
 Date: 2026-12-15 · Packages: server, client, agent-runner (reviewer-core is used as it is) · Sources: L07 lab, "Частина 3 — Export to CI", "Частина 4" and the spec requirements of "Частина 1"; the user's decisions of 2026-12-15 (Clarifications); design: lab-ci-1-agent-ci-tab.png, lab-ci-2-wizard-target.png, lab-ci-3-wizard-preview.png, lab-ci-4-wizard-configure.png, lab-ci-5-wizard-install.png; code: agent-runner, CI contracts and tables, GitHub port, agents, skills and reviews modules, agent editor; GitHub docs (linked where used)
 
