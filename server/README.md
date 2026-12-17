@@ -84,6 +84,9 @@ flowchart TB
     evalCases["eval — cases<br/>/findings/:id/eval-case-draft · /agents/:id/eval-cases (GET · POST)<br/>/eval-cases/:id (PUT · DELETE)"]
     evalRuns["eval — runs<br/>/agents/:id/eval-runs (POST 202 · GET) · /eval-runs/:id · /eval/dashboard"]
   end
+  subgraph CI["Export to CI"]
+    ci["ci<br/>/agents/:id/export-ci (POST, also /preview · /zip) · /agents/:id/ci-installations<br/>/ci-runs · /ci-runs/refresh (POST)"]
+  end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
   end
@@ -103,7 +106,7 @@ flowchart TB
 | `DATABASE_URL` | `postgres://devdigest:devdigest@localhost:5432/devdigest` | required to migrate/serve |
 | `API_PORT` / `WEB_PORT` | `3001` / `3000` | API port; `WEB_PORT` also sets the allowed CORS origin |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY` | — | optional, per-provider; also settable via Settings UI |
-| `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback) |
+| `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback); the export to CI needs more, see [docs/export-to-ci.md](docs/export-to-ci.md) |
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `INTENT_AUTO_COMPUTE` | `true` | `GET /pulls/:id/intent` computes the PR intent (one cheap model call) when none is stored; `false` → `404 intent_not_computed` until Recompute or a review run |
@@ -130,6 +133,14 @@ and conflicts. Spec:
 [`specs/2026-12-15-multi-agent-review.md`](../specs/2026-12-15-multi-agent-review.md);
 launch, cancel, grouping limits and the routes:
 [`docs/multi-agent.md`](docs/multi-agent.md).
+
+## Export to CI
+
+`modules/ci/` writes an agent, its skills and the runner to a target repository
+(a PR or a zip) and reads the results of its GitHub Actions runs back. Spec:
+[`specs/2026-12-15-export-to-ci.md`](../specs/2026-12-15-export-to-ci.md); how it works,
+workflow protection, the secret, the required check and limits:
+[`docs/export-to-ci.md`](docs/export-to-ci.md).
 
 ## Eval pipeline
 

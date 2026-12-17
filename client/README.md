@@ -3,8 +3,8 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface plus
-the Skills, Conventions, Eval and Multi-Agent Review screens; later milestones
-add Memory, Blast/Brief, CI and other dashboard screens.)
+the Skills, Conventions, Eval, Multi-Agent Review and CI screens; later milestones
+add Memory, Blast/Brief and other dashboard screens.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
   (messages in `messages/<locale>/*.json`), `recharts`, `mermaid`,
@@ -27,7 +27,7 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · evals)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · evals · ci)"]
   SKILLS["/skills<br/>skill list · pick a skill"] --> SKILL["/skills/:id<br/>config · preview · versions · stats"]
   CONV["/repos/:repoId/conventions<br/>scan · one list · accept / reject / edit · Accept as Skill"]
   SETTINGS["/settings/:section<br/>API keys · models"]
@@ -37,6 +37,7 @@ flowchart TD
   MA --> MARUN["/multi-agent/:runId<br/>Columns · Tabs · where agents disagree · trace"]
   MACONF -->|"run"| MARUN
   PR -->|"Run Review: agent picker"| MARUN
+  AGENT -->|"ci tab: All CI runs"| CIRUNS["/ci-runs<br/>CI Runs: verdict · findings · cost · job"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
@@ -47,6 +48,8 @@ flowchart TD
   SETTINGS -->|"/settings · /providers"| API
   PR -->|"GET /findings/:id/eval-case-draft · POST /agents/:id/eval-cases"| API
   AGENT -->|"evals tab: /agents/:id/eval-cases · /eval-cases/:id (PUT · DELETE)<br/>/agents/:id/eval-runs (GET · POST) · GET /eval-runs/:id"| API
+  AGENT -->|"ci tab: GET /agents/:id/ci-installations · /ci-runs?agent_id= · PUT /agents/:id<br/>POST /ci-runs/refresh · /agents/:id/export-ci (also /preview · /zip)"| API
+  CIRUNS -->|"GET /ci-runs · POST /ci-runs/refresh"| API
   MA -->|"GET /repos/:id/multi-agent-runs"| API
   MACONF -->|"GET /repos/:id/pulls · /agents · /multi-agent/estimates<br/>POST /pulls/:id/review"| API
   MARUN -->|"GET /multi-agent-runs/:id · /runs/:id/trace<br/>POST /runs/:id/cancel · /findings/:id/(accept|dismiss)"| API
@@ -58,6 +61,11 @@ flowchart TD
 pick agents in Run Review on the PR page or on Configure run, then compare their
 findings in Columns or Tabs. Routes, URL state, polling and the picker:
 [`docs/multi-agent-ui.md`](docs/multi-agent-ui.md).
+
+**Export to CI** (spec [`../specs/2026-12-15-export-to-ci.md`](../specs/2026-12-15-export-to-ci.md)):
+export an agent from the CI tab of its editor, then read its GitHub Actions runs
+there and on CI Runs. The wizard, the refresh and the cache keys:
+[`docs/ci-ui.md`](docs/ci-ui.md).
 
 **Eval pipeline** (spec [`../specs/2026-12-10-eval-pipeline.md`](../specs/2026-12-10-eval-pipeline.md),
 details in [`docs/eval-ui.md`](docs/eval-ui.md)):
