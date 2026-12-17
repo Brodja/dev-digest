@@ -202,7 +202,7 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
         prDescription: `Title: ${ctx.title}\n\n${ctx.body}`,
         task: `Review PR #${ctx.prNumber}`,
       });
-      const durationMs = now() - start;
+      const durationMs = Math.max(0, now() - start); // the clock may step back
 
       const reviewPayload = toReviewPayload(outcome.review, {
         failOn: manifest.ci_fail_on,

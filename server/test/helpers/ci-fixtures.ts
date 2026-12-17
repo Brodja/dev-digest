@@ -84,6 +84,43 @@ export class TestGitHub extends MockGitHubClient {
   }
 }
 
+/**
+ * A GitHub repository with a state: the files of `devdigest/ci` and its open PR, as GitHub keeps them.
+ * The first export to arrive waits for a second one (at most `waitMs`), so two exports that are not
+ * kept apart read the same state.
+ */
+export class StatefulGitHub extends TestGitHub {
+  /** Path -> contents on `devdigest/ci`; the default branch is empty. */
+  branch = new Map<string, string>();
+  private arrived = 0;
+  private release!: () => void;
+  private second = new Promise<void>((resolve) => (this.release = resolve));
+
+  constructor(private waitMs = 300) {
+    super();
+  }
+
+  override async findOpenPr(r: never, b: string) {
+    const found = await super.findOpenPr(r, b);
+    this.arrived += 1;
+    if (this.arrived === 2) this.release();
+    if (this.arrived === 1) await Promise.race([this.second, new Promise((resolve) => setTimeout(resolve, this.waitMs))]);
+    return found;
+  }
+  override async commitFiles(r: never, p: never) {
+    const done = await super.commitFiles(r, p);
+    const { from, files } = p as { from: 'branch' | 'base'; files: Array<{ path: string; contents: string }> };
+    if (from === 'base') this.branch = new Map();
+    for (const f of files) this.branch.set(f.path, f.contents);
+    return done;
+  }
+  override async openPullRequest(r: never, p: never) {
+    const pr = await super.openPullRequest(r, p);
+    this.openPr = pr.url;
+    return pr;
+  }
+}
+
 /** An LLM provider that counts every call. */
 export function countingLlm() {
   const counter = { calls: 0 };

@@ -230,6 +230,19 @@ describe('parseResult (AC-16, U-3)', () => {
     expect(parseResult(archive, resultZip(text), run())).toBeNull();
   });
 
+  it.each([
+    ['cost_usd', { cost_usd: -0.01 }],
+    ['duration_ms', { duration_ms: -1 }],
+  ])('C-2: a negative %s -> the whole file is refused', (_label, over) => {
+    // Expected: null — a negative number would pull down the averages of the agent's runs.
+    expect(parseResult(archive, fileZip([item(), item({ slug: 'second', ...over })]), run())).toBeNull();
+  });
+
+  it('C-2: a zero cost and a zero duration are accepted', () => {
+    // Expected: accepted — a PR with only DevDigest files costs nothing and takes no time (AC-3).
+    expect(parseResult(archive, fileZip([item({ cost_usd: 0, duration_ms: 0 })]), run())).toHaveLength(1);
+  });
+
   it('the largest int4 is accepted', () => {
     expect(parseResult(archive, fileZip([item({ findings_count: 2_147_483_647 })]), run())).toHaveLength(1);
   });

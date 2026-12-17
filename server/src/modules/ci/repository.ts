@@ -187,8 +187,15 @@ export class CiRepository {
 
   /** The newest run of this repository that belongs to this agent or to no agent. */
   async lastRun(repoId: string, agentId: string): Promise<LastRunRow | null> {
-    const [row] = await this.db
-      .select({
+    return (await this.lastRuns([repoId], agentId)).get(repoId) ?? null;
+  }
+
+  /** `lastRun` of several repositories in one query, by repository id; a repository without a run is absent. */
+  private async lastRuns(repoIds: string[], agentId: string): Promise<Map<string, LastRunRow>> {
+    if (repoIds.length === 0) return new Map();
+    const rows = await this.db
+      .selectDistinctOn([t.ciRuns.repoId], {
+        repoId: t.ciRuns.repoId,
         status: t.ciRuns.status,
         ranAt: t.ciRuns.ranAt,
         githubUrl: t.ciRuns.githubUrl,
@@ -196,7 +203,7 @@ export class CiRepository {
       .from(t.ciRuns)
       .where(
         and(
-          eq(t.ciRuns.repoId, repoId),
+          inArray(t.ciRuns.repoId, repoIds),
           // "No agent" = a row that names neither an agent nor a slug (C-7, EC-18).
           or(
             eq(t.ciRuns.agentId, agentId),
@@ -206,10 +213,12 @@ export class CiRepository {
           inArray(t.ciRuns.status, RUN_STATUSES),
         ),
       )
-      .orderBy(desc(t.ciRuns.ranAt))
-      .limit(1);
-    if (!row?.ranAt || !row.status) return null;
-    return { status: row.status as CiRunStatus, ranAt: row.ranAt, githubUrl: row.githubUrl };
+      .orderBy(t.ciRuns.repoId, desc(t.ciRuns.ranAt));
+    const out = new Map<string, LastRunRow>();
+    for (const r of rows) {
+      if (r.ranAt) out.set(r.repoId, { status: r.status as CiRunStatus, ranAt: r.ranAt, githubUrl: r.githubUrl });
+    }
+    return out;
   }
 
   /** The agent's installations, oldest export first, each with its newest run. */
@@ -219,9 +228,11 @@ export class CiRepository {
       .from(t.ciInstallations)
       .where(eq(t.ciInstallations.agentId, agentId))
       .orderBy(t.ciInstallations.installedAt, t.ciInstallations.id);
-    return Promise.all(
-      rows.map(async (row) => ({ row, lastRun: await this.lastRun(row.repoId, agentId) })),
+    const lastRuns = await this.lastRuns(
+      rows.map((row) => row.repoId),
+      agentId,
     );
+    return rows.map((row) => ({ row, lastRun: lastRuns.get(row.repoId) ?? null }));
   }
 
   // ------------------------------------------------------------------ refresh (plan 021)

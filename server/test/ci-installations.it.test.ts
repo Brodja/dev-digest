@@ -5,9 +5,12 @@
 // - AC-14/C-7: `last_run` from ci_runs rows of this repository: of this agent, of no agent (both count), of another
 //   agent (ignored); null without a row; the newest wins; the object has status, ran_at, github_url
 // - AC-14: only the installations of the asked agent are listed
+// - AC-14: each installation has the newest run of its own repository, read with one query for all of them
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import * as t from '../src/db/schema.js';
+import { CiRepository } from '../src/modules/ci/repository.js';
 import { renderWorkflow } from '../src/modules/ci/workflow.js';
 import {
   TestGitHub,
@@ -111,6 +114,30 @@ d('ci installations of an agent', () => {
     await exportTo(app, a.id, body(second.id));
     expect(await list(app, a.id)).toHaveLength(2);
     expect(await list(app, b.id)).toHaveLength(1);
+  });
+
+  it('AC-14: each of three installations has the newest run of its own repository; one query reads them', async () => {
+    const { app, repo } = await setup();
+    const agent = await newAgent(app);
+    const repos = [repo, await newRepo(pg, ws), await newRepo(pg, ws)];
+    for (const r of repos) await exportTo(app, agent.id, body(r.id));
+    const run = (repoId: string, at: string, url: string) =>
+      pg.handle.db.insert(t.ciRuns).values({ repoId, agentId: agent.id, ranAt: new Date(at), status: 'succeeded', githubUrl: url });
+    await run(repos[0]!.id, '2026-01-02T00:00:00Z', 'first-new');
+    await run(repos[0]!.id, '2026-01-01T00:00:00Z', 'first-old');
+    await run(repos[2]!.id, '2026-01-05T00:00:00Z', 'third');
+
+    // Expected: the newest row of each repository, in export order; the second has no run.
+    expect((await list(app, agent.id)).map((i) => i.last_run?.github_url ?? null)).toEqual(['first-new', null, 'third']);
+
+    const queries: string[] = [];
+    const logged = drizzle(pg.handle.sql, { schema: t.schema, logger: { logQuery: (q) => queries.push(q) } });
+    const rows = await new CiRepository(logged, () => {
+      throw new Error('not used by list');
+    }).list(agent.id);
+    expect(rows).toHaveLength(3);
+    // Expected: one statement for the runs of all three repositories, not one per installation.
+    expect(queries.filter((q) => q.includes('"ci_runs"'))).toHaveLength(1);
   });
 
   it('AC-14 / C-7: last_run is the newest ci_runs row of this agent or of no agent; another agent\'s row is ignored', async () => {

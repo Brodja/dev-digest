@@ -1,12 +1,16 @@
 /* Step Preview: every file of the export and the text of the chosen one. Only the workflow is
-   editable; a runner file shows its size. Plain text only (NFR-5). */
+   editable; a runner file shows its size. Plain text only (NFR-5). An empty or too long workflow
+   blocks Continue, so the reason stands here, with the way back to the generated text. */
 "use client";
 
 import { useTranslations } from "next-intl";
 import { Badge, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import type { CiPreviewFile } from "@devdigest/shared";
+import { WORKFLOW_MAX_LENGTH } from "../../constants";
 import type { ExportWizardState } from "../../hooks/useExportWizard";
 import { s } from "./styles";
+
+const PROBLEM_ID = "ci-workflow-problem";
 
 function FileBody({ file, wizard }: { file: CiPreviewFile; wizard: ExportWizardState }) {
   const t = useTranslations("ci");
@@ -17,6 +21,8 @@ function FileBody({ file, wizard }: { file: CiPreviewFile; wizard: ExportWizardS
           className="mono"
           style={s.editor}
           aria-label={file.path}
+          aria-invalid={wizard.workflowProblem !== null}
+          aria-describedby={wizard.workflowProblem ? PROBLEM_ID : undefined}
           spellCheck={false}
           value={wizard.workflowText ?? ""}
           onChange={(e) => wizard.setWorkflowText(e.target.value)}
@@ -39,7 +45,7 @@ function FileBody({ file, wizard }: { file: CiPreviewFile; wizard: ExportWizardS
 
 export function PreviewStep({ wizard }: { wizard: ExportWizardState }) {
   const t = useTranslations("ci");
-  const { preview, files, file } = wizard;
+  const { preview, files, file, workflowProblem: problem } = wizard;
 
   let right;
   if (preview.isError) {
@@ -97,6 +103,18 @@ export function PreviewStep({ wizard }: { wizard: ExportWizardState }) {
         </div>
         <div style={s.right}>{right}</div>
       </div>
+      {problem && (
+        <div role="alert" style={s.problem}>
+          <span id={PROBLEM_ID}>
+            {problem === "empty"
+              ? t("exportWizard.workflowEmpty")
+              : t("exportWizard.workflowTooLong", { count: wizard.workflowText?.length ?? 0, max: WORKFLOW_MAX_LENGTH })}
+          </span>
+          <button type="button" style={s.reset} onClick={wizard.reset}>
+            {t("exportWizard.reset")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

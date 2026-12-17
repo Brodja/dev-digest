@@ -49,9 +49,8 @@ import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
-import { FflateArchiveReader } from '../adapters/archive/fflate.js';
+import { FflateArchiveReader, FflateArchiveWriter } from '../adapters/archive/fflate.js';
 import { FsCloneFiles } from '../adapters/clone-files/index.js';
-import { FflateArchiveWriter } from '../adapters/archive/fflate.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,

@@ -30,7 +30,7 @@ Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (env vars, 
   where grounding drops every finding is a valid zero-finding APPROVE, not an error.
 - The posted event and the exit code come from `toReviewPayload` / `gateTriggered` and the manifest's `ci_fail_on`,
   never from the model's own verdict.
-- Skills go to the engine with `trusted: false`: the PR author can edit the files in the checked-out tree.
+- Skills go to the engine with `trusted: false`: the job checks out the base branch, so a PR cannot change them, but the manifest does not say where a skill came from.
 - One agent that fails (manifest, skill, model, empty `OPENROUTER_API_KEY`) gets a `failed` item with null counts and no finding or error text; the others still review and post, and the job exits 1 after the file is written. No PR context or no manifest → `FAILED`, exit 1, no file (never `[]`).
 - A PR that changes `.devdigest/` or `.github/workflows/` gets the warning as the first line of every posted body; if nothing else changed, no model call and every agent gets `comment`.
 - If reviewer-core would have to change or be bypassed to make the runner work, that is a spec discussion, not a workaround.

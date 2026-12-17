@@ -75,4 +75,14 @@ export const s = {
   paneEditor: { flex: 1, minHeight: 0 },
   empty: { fontSize: 13, color: "var(--text-muted)" },
   center: { display: "flex", flexDirection: "column", gap: 10, padding: 14 },
+  problem: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 12, fontSize: 13, color: "var(--crit)" },
+  reset: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    cursor: "pointer",
+    color: "var(--accent-text)",
+    textDecoration: "underline",
+    fontSize: 13,
+  },
 } satisfies Record<string, CSSProperties>;

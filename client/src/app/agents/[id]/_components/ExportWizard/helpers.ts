@@ -1,6 +1,6 @@
 /* Pure parts of the wizard state (plan §6, "Wizard state"). */
 import type { CiExportInput, CiPostAs, CiPreviewFile, CiPreviewInput } from "@devdigest/shared";
-import { MANIFEST_DIR } from "./constants";
+import { MANIFEST_DIR, WORKFLOW_MAX_LENGTH } from "./constants";
 
 export interface Settings {
   reopened: boolean;
@@ -57,4 +57,13 @@ export function saveBlob(blob: Blob, name: string): void {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+export type WorkflowProblem = "empty" | "tooLong";
+
+/** Why the workflow text cannot be exported; null when it can, or while there is no text yet. */
+export function workflowProblem(text: string | null): WorkflowProblem | null {
+  if (text === null) return null;
+  if (text.trim() === "") return "empty";
+  return text.length > WORKFLOW_MAX_LENGTH ? "tooLong" : null;
 }

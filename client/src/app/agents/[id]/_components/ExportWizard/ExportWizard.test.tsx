@@ -4,6 +4,8 @@
 // - AC-21: a failed repository list -> error and Retry
 // - AC-22: Preview lists the files of C-4 in order; only the workflow is editable; a runner file shows its size, an empty file says so
 // - AC-22: the first preview request holds only repo_id; `runner_not_built` -> the API message and Retry; another repository and back keeps the edit, also with an edit in each of two repositories
+// - AC-22 / C-5: an empty or too long workflow (over 65 536 characters) -> Continue disabled and the reason, also while another
+//   file is open; exactly 65 536 is fine; Reset brings the generated text back
 // - AC-23: Configure shows the triggers, the posting modes, the secrets with the Actions link, the notes and no "set / not set" statement
 // - AC-23: a changed setting -> a new generated workflow in Preview with both settings sent; an edited workflow (or `workflow_edited`) locks both controls; Reset sends both settings and unlocks; an edit undone by hand unlocks
 // - AC-24: Install offers the PR card (with the real file count) and the zip; a double click sends one export request with the edited text
@@ -180,6 +182,46 @@ describe("ExportWizard Preview (AC-22)", () => {
     await toStep(1);
     fireEvent.click(screen.getByRole("button", { name: ".devdigest/agents/agent-one.yaml" }));
     expect(screen.getByText("Empty file")).toBeInTheDocument();
+  });
+
+  it("an empty workflow -> Continue disabled with the reason, also with another file open; Reset brings the text back", async () => {
+    const { calls } = mount();
+    await toStep(1);
+    const next = screen.getByRole("button", { name: "Continue" });
+    const box = screen.getByRole("textbox", { name: WORKFLOW });
+    expect(next).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    for (const text of ["", " \n\t"]) {
+      fireEvent.change(box, { target: { value: text } });
+      expect(next).toBeDisabled();
+      expect(box).toHaveAccessibleDescription("The workflow is empty. Write its text to continue.");
+    }
+    fireEvent.click(screen.getByRole("button", { name: ".devdigest/runner/index.js" }));
+    expect(next).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("The workflow is empty.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset to generated" }));
+    await waitFor(() => expect(next).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(previews(calls).at(-1)!.body).toEqual({ repo_id: uid(12), reopened: false, post_as: "github_review" });
+    fireEvent.click(screen.getByRole("button", { name: WORKFLOW }));
+    expect(screen.getByRole("textbox", { name: WORKFLOW })).toHaveValue(`generated ${uid(12)} reopened=false post=github_review`);
+  });
+
+  it("a workflow over 65 536 characters -> Continue disabled with both numbers; exactly 65 536 is fine", async () => {
+    mount();
+    await toStep(1);
+    const next = screen.getByRole("button", { name: "Continue" });
+    const box = screen.getByRole("textbox", { name: WORKFLOW });
+
+    fireEvent.change(box, { target: { value: "x".repeat(65537) } });
+    expect(next).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("The workflow has 65,537 characters, the limit is 65,536. Shorten it to continue.");
+
+    fireEvent.change(box, { target: { value: "x".repeat(65536) } });
+    expect(next).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("runner_not_built -> the API message with the command and Retry", async () => {

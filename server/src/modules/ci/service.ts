@@ -141,6 +141,8 @@ function toCiRun(row: StoredCiRun): CiRun {
 
 export class CiService {
   private repo: CiRepository;
+  /** The last export of each repository, by repository id; the next one starts after it. */
+  private exports = new Map<string, Promise<unknown>>();
 
   constructor(private deps: CiDeps) {
     this.repo = new CiRepository(deps.db, (db) => deps.reviewRepoIn(db));
@@ -166,8 +168,20 @@ export class CiService {
     };
   }
 
-  /** AC-9, AC-10, AC-13: one commit on `devdigest/ci`, a PR, one saved installation — saved last. */
-  async exportToRepo(workspaceId: string, agentId: string, input: CiExportInput): Promise<CiExport> {
+  /**
+   * AC-9, AC-10, AC-13: one commit on `devdigest/ci`, a PR, one saved installation — saved last.
+   * Exports to one repository run one after another: two at a time would both rebuild the branch
+   * from the default one (the later commit drops the files of the earlier) and could take one slug.
+   */
+  exportToRepo(workspaceId: string, agentId: string, input: CiExportInput): Promise<CiExport> {
+    return this.inTurn(input.repo_id, () => this.runExport(workspaceId, agentId, input));
+  }
+
+  private async runExport(
+    workspaceId: string,
+    agentId: string,
+    input: CiExportInput,
+  ): Promise<CiExport> {
     const p = await this.prepare(workspaceId, agentId, input.repo_id);
     let github: GitHubClient;
     try {
@@ -303,6 +317,18 @@ export class CiService {
   }
 
   // ------------------------------------------------------------------ internals
+
+  /** Run `job` after the earlier exports of this repository, also after a failed one (this process only). */
+  private inTurn<T>(repoId: string, job: () => Promise<T>): Promise<T> {
+    const earlier = this.exports.get(repoId) ?? Promise.resolve();
+    const run = earlier.then(job, job);
+    this.exports.set(repoId, run);
+    const forget = () => {
+      if (this.exports.get(repoId) === run) this.exports.delete(repoId);
+    };
+    run.then(forget, forget);
+    return run;
+  }
 
   private async storedRuns(workspaceId: string, agentId?: string): Promise<CiRun[]> {
     return (await this.repo.listRuns(workspaceId, agentId)).map(toCiRun);

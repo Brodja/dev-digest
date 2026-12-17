@@ -10,7 +10,8 @@
 // - NFR-1: one engine call per valid manifest, none for an empty key or for a PR with only DevDigest files
 // - NFR-2: neither fake secret in the result file, the posts or the job log (model error quotes the key, fetch error
 //   quotes the token); the result file holds no finding text and no error text
-// - C-2: a `done` and a `failed` item field by field, no extra field; the file is an array
+// - C-2: a `done` and a `failed` item field by field, no extra field; the file is an array; a clock that steps back
+//   gives duration 0, not a failed review
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -380,6 +381,14 @@ rename to .devdigest/agents/x.yaml
 
     expect(calls[0]!.body.body).not.toContain('This PR changes DevDigest files');
     expect(logs.join('\n')).not.toContain('This PR changes DevDigest files');
+  });
+
+  it('C-2: a clock that steps back during a review gives duration 0, the review stays done', async () => {
+    put('a.yaml', manifest('Good'));
+    const ticks = [5_000, 4_000];
+    await runCi(deps({ now: () => ticks.shift() ?? 4_000 }));
+    // Expected: C-2 takes no negative duration, and the finished review must not become `failed` for it.
+    expect(readItems()[0]).toMatchObject({ status: 'done', duration_ms: 0 });
   });
 
   it('C-2: a done and a failed item, field by field, no extra field; the file is an array', async () => {

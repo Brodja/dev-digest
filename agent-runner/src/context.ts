@@ -5,11 +5,12 @@ import { RunnerError } from './errors.js';
  * Resolves the PR context (owner/repo/number/title/body/fork) from the
  * GitHub-Actions-injected env vars + the standard `pull_request` event
  * payload — "the CI context" the runner assembles the diff + PR body/title
- * from (T8 action). `GITHUB_REPOSITORY` and `PR_NUMBER` are explicit env vars
- * the generated workflow sets (`server/src/modules/ci/workflow.ts`);
- * `GITHUB_EVENT_PATH` is a default GitHub Actions runtime var (always present)
- * pointing at the JSON payload for the triggering event, which carries the
- * (untrusted, author-controlled) PR title/body and the fork flag.
+ * from (T8 action). `GITHUB_REPOSITORY` and `GITHUB_EVENT_PATH` are default
+ * GitHub Actions vars (always present); the second points at the JSON payload of
+ * the triggering event, which carries the PR number and head commit, the
+ * (untrusted, author-controlled) PR title/body and the fork flag. `PR_NUMBER`
+ * is an optional override: the generated workflow
+ * (`server/src/modules/ci/workflow.ts`) does not set it.
  */
 
 export interface CiEnv {

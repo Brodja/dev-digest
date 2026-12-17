@@ -9,10 +9,45 @@ import type { InstallMode, InstallState } from "../../hooks/useInstall";
 import type { ExportWizardState } from "../../hooks/useExportWizard";
 import { s } from "./styles";
 
+interface ModeCardProps {
+  mode: InstallMode;
+  install: InstallState;
+  icon: "GitPullRequest" | "Copy";
+  title: string;
+  /** At the right edge of the head: the badge or the hint. */
+  aside: React.ReactNode;
+  /** The text under the head. */
+  children?: React.ReactNode;
+}
+
+/** One of the two ways to install; the chosen one is pressed. */
+function ModeCard({ mode, install, icon, title, aside, children }: ModeCardProps) {
+  const CardIcon = Icon[icon];
+  const on = install.mode === mode;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={install.busy}
+      style={{ ...s.card, ...(on ? s.cardOn : null) }}
+      onClick={() => install.setMode(mode)}
+    >
+      <span style={s.cardHead}>
+        <span style={{ ...s.cardIcon, ...(on ? s.cardIconOn : null) }}>
+          <CardIcon size={18} />
+        </span>
+        <span style={s.cardTitle}>{title}</span>
+        {aside}
+      </span>
+      {children && <span style={s.cardBody}>{children}</span>}
+    </button>
+  );
+}
+
 export function InstallStep({ wizard, install }: { wizard: ExportWizardState; install: InstallState }) {
   const t = useTranslations("ci");
   const repo = wizard.repos.find((r) => r.id === wizard.repoId)?.name ?? "";
-  const { outcome, error, mode } = install;
+  const { outcome, error } = install;
 
   if (outcome?.kind === "pr") {
     const { result, pr_url } = outcome.result;
@@ -27,41 +62,29 @@ export function InstallStep({ wizard, install }: { wizard: ExportWizardState; in
     );
   }
 
-  const card = (value: InstallMode, icon: "GitPullRequest" | "Copy", title: string, aside: React.ReactNode, body?: string) => {
-    const I = Icon[icon];
-    return (
-      <button
-        type="button"
-        aria-pressed={mode === value}
-        disabled={install.busy}
-        style={{ ...s.card, ...(mode === value ? s.cardOn : null) }}
-        onClick={() => install.setMode(value)}
-      >
-        <span style={s.cardHead}>
-          <span style={{ ...s.cardIcon, ...(mode === value ? s.cardIconOn : null) }}>
-            <I size={18} />
-          </span>
-          <span style={s.cardTitle}>{title}</span>
-          {aside}
-        </span>
-        {body && <span style={s.cardBody}>{body}</span>}
-      </button>
-    );
-  };
-
   return (
     <div style={s.wrap}>
       <div style={s.cards}>
-        {card(
-          "pr",
-          "GitPullRequest",
-          t("exportWizard.installCardTitle"),
-          <Badge color="var(--accent-text)" bg="var(--accent-bg)">
-            {t("exportWizard.recommended")}
-          </Badge>,
-          t("exportWizard.installCardBody", { repo, count: wizard.files.length }),
-        )}
-        {card("zip", "Copy", t("exportWizard.zipTitle"), <span style={s.cardHint}>{t("exportWizard.zipHint")}</span>)}
+        <ModeCard
+          mode="pr"
+          install={install}
+          icon="GitPullRequest"
+          title={t("exportWizard.installCardTitle")}
+          aside={
+            <Badge color="var(--accent-text)" bg="var(--accent-bg)">
+              {t("exportWizard.recommended")}
+            </Badge>
+          }
+        >
+          {t("exportWizard.installCardBody", { repo, count: wizard.files.length })}
+        </ModeCard>
+        <ModeCard
+          mode="zip"
+          install={install}
+          icon="Copy"
+          title={t("exportWizard.zipTitle")}
+          aside={<span style={s.cardHint}>{t("exportWizard.zipHint")}</span>}
+        />
       </div>
       {outcome?.kind === "zip" && <div style={s.zipDone}>{t("exportWizard.zipDone", { name: outcome.name })}</div>}
       {error !== null && (

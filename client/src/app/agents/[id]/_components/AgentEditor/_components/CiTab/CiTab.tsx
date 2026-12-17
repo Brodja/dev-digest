@@ -21,7 +21,7 @@ export function CiTab({ agent }: { agent: Agent }) {
   const { errors, failure } = useCiRefresh(false);
   const [start, setStart] = React.useState<WizardStart | null>(null);
   // One "now" per opening: the relative times of the rows do not tick.
-  const now = React.useMemo(() => new Date(), []);
+  const [now] = React.useState(() => new Date());
 
   const list = installs.data?.installations;
   const count = list?.length ?? 0;

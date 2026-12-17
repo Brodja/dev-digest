@@ -70,6 +70,8 @@
     "previewError": "Couldn't build the files",
     "fileSize": "{bytes, number} bytes",
     "emptyFile": "Empty file",
+    "workflowEmpty": "The workflow is empty. Write its text to continue.",
+    "workflowTooLong": "The workflow has {count, number} characters, the limit is {max, number}. Shorten it to continue.",
     "triggerLabel": "Trigger",
     "postResultsLabel": "Post results as",
     "postAs": {

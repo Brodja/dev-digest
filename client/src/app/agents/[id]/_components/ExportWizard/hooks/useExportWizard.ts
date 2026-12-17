@@ -14,6 +14,7 @@ import {
   isEdited,
   previewRequest,
   workflowFile,
+  workflowProblem,
   type RepoDraft,
   type Settings,
 } from "../helpers";
@@ -76,8 +77,12 @@ export function useExportWizard(agent: Agent, start: WizardStart) {
     if (shownSettings) patchDraft({ settings: shownSettings, workflow: null });
   };
 
+  const problem = workflowProblem(workflowText);
+
   const canContinue =
-    step === 0 ? repoId !== null && !providerBlocked : step < LAST_STEP ? preview.isSuccess : false;
+    step === 0
+      ? repoId !== null && !providerBlocked
+      : step < LAST_STEP && preview.isSuccess && problem === null;
 
   return {
     step,
@@ -95,6 +100,7 @@ export function useExportWizard(agent: Agent, start: WizardStart) {
     chooseFile: setChosenPath,
     shownSettings,
     workflowText,
+    workflowProblem: problem,
     edited,
     setSettings,
     setWorkflowText,

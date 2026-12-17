@@ -8,6 +8,8 @@
 // - AC-10/EC-9: open PR -> updated; closed PR -> rebuilt + created; no change -> unchanged (pr_url null without a PR);
 //   the slug of a name without Latin letters is `agent`; re-export keeps slug, installed_at and the PR link
 // - AC-10/EC-9: a renamed agent keeps the manifest path, the slug and the preview path; the manifest name is new
+// - AC-10/EC-9: two exports of two agents with one name at the same time -> both manifests on the branch, two slugs,
+//   one PR; a failed export does not stop the one that waits for it
 // - AC-13/C-10: no token in the studio (real github() getter, empty secrets) -> 409 github_token_missing, no row; zip 200
 // - AC-11/C-3: settings of the newest export, the edited text, workflow_edited; one field sent -> generated text
 // - AC-12: the zip equals the commit byte for byte (empty file included); no GitHub call; no installation
@@ -28,6 +30,7 @@ import { TimeoutError } from '../src/platform/resilience.js';
 import { renderWorkflow } from '../src/modules/ci/workflow.js';
 import {
   RUNNER_FILES,
+  StatefulGitHub,
   TestGitHub,
   countingLlm,
   exportTo,
@@ -338,6 +341,53 @@ d('export to CI (API)', () => {
     expect(gh.committed.at(-1)!.from).toBe('base');
     expect(gh.openedPrs).toHaveLength(2);
     expect(again.installation.pr_url).toBe('https://github.com/acme/repo/pull/8');
+  });
+
+  it('AC-10 / EC-9: two agents exported to one repository at the same time -> the files of both stay, two slugs, one PR', async () => {
+    const gh = new StatefulGitHub();
+    const app = await makeCiApp(pg, { github: gh.asClient() });
+    apps.push(app);
+    const repo = await newRepo(pg, ws);
+    const [a, b] = [await newAgent(app, { name: 'Twin' }), await newAgent(app, { name: 'Twin' })];
+
+    const results = await Promise.all([a, b].map((x) => exportTo(app, x.id, exportBody(repo.id, generated()))));
+
+    // Expected: the later export starts after the earlier one, so it adds to the PR that one has opened.
+    // Which of the two comes first is not fixed.
+    expect(results.map((r) => `${r.statusCode} ${r.json().result}`).sort()).toEqual(['200 created', '200 updated']);
+    // Expected: the branch holds the manifests of both agents, under different slugs.
+    expect([...gh.branch.keys()].filter((p) => p.startsWith('.devdigest/agents/')).sort()).toEqual([
+      '.devdigest/agents/twin-2.yaml',
+      '.devdigest/agents/twin.yaml',
+    ]);
+    expect(gh.openedPrs).toHaveLength(1);
+    expect((await rowsOf(repo.id)).map((r) => r.slug).sort()).toEqual(['twin', 'twin-2']);
+  });
+
+  it('AC-10: an export that fails does not stop the one that waits for it', async () => {
+    const { app, gh, repo } = await setup();
+    const [a, b] = [await newAgent(app), await newAgent(app)];
+    gh.failAt = 'commitFiles';
+    gh.failWith = Object.assign(new Error('boom'), { status: 422 });
+    const commit = gh.commitFiles.bind(gh);
+    vi.spyOn(gh, 'commitFiles').mockImplementation(async (r, p) => {
+      try {
+        return await commit(r, p);
+      } finally {
+        gh.failAt = null; // only the first commit fails
+      }
+    });
+
+    const results = await Promise.all(
+      [a, b].map(async (x) => ({ agentId: x.id, res: await exportTo(app, x.id, exportBody(repo.id, generated())) })),
+    );
+    const ok = results.filter((r) => r.res.statusCode === 200);
+    const failed = results.filter((r) => r.res.statusCode !== 200);
+
+    // Expected: the export that commits first fails with GitHub's 422, the waiting one is done as usual.
+    expect(failed.map((r) => [r.res.statusCode, errOf(r.res).code])).toEqual([[502, 'github_unavailable']]);
+    expect(ok.map((r) => r.res.json().result)).toEqual(['created']);
+    expect((await rowsOf(repo.id)).map((r) => r.agentId)).toEqual(ok.map((r) => r.agentId));
   });
 
   it('AC-10 / C-6: no file differs -> `unchanged`, no PR opened; pr_url is null without an open PR and the open PR link with one; the earlier link is kept', async () => {

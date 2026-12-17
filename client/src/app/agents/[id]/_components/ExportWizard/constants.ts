@@ -10,6 +10,9 @@ export const EXPORT_PROVIDER = "openrouter";
 /** Copied from the contract: a value import from @devdigest/shared breaks the Next page (INSIGHTS 2026-11-21). */
 export const POST_AS_VALUES: readonly CiPostAs[] = ["github_review", "pr_comment", "none"];
 
+/** The longest workflow text the API takes, copied from the contract (`CiExportInput.workflow`) for the same reason. */
+export const WORKFLOW_MAX_LENGTH = 65536;
+
 /** The agent manifests of an export live here (server `AGENTS_DIR`). */
 export const MANIFEST_DIR = ".devdigest/agents/";
 export const WIDTH = 844;

@@ -322,8 +322,8 @@ API fields are snake_case, times are ISO 8601 strings. C-1 and C-2 are files tha
 | C-2 | ResultItem | file | verdict | `request_changes` \| `approve` \| `comment` \| null | yes | new: from the findings and the level, not from the model; null when `failed` |
 | C-2 | ResultItem | file | findings_count | integer ≥ 0 \| null | yes | null when `failed` |
 | C-2 | ResultItem | file | critical, warning, suggestion | integer ≥ 0 \| null | yes | findings by severity; null when `failed` |
-| C-2 | ResultItem | file | cost_usd | number \| null | yes | null when unknown |
-| C-2 | ResultItem | file | duration_ms | integer \| null | yes | the agent's own review time |
+| C-2 | ResultItem | file | cost_usd | number ≥ 0 \| null | yes | null when unknown |
+| C-2 | ResultItem | file | duration_ms | integer ≥ 0 \| null | yes | the agent's own review time |
 | C-2 | ResultItem | file | pr_number | integer | yes | reviewed PR |
 | C-2 | ResultItem | file | commit_sha | string, 40 hex characters | yes | new: head commit of the PR from the event |
 | C-2 | ResultItem | file | runner_version | string | yes | replaces the template field `version` |
@@ -500,6 +500,9 @@ The user's decisions of 2026-12-16, while planning P2, quoted:
 
 The user's decision of 2026-12-17, while planning P3, quoted:
 - Failed refresh on the CI tab → «показувати причину на вкладці. Текст для AC-25 і Verify затверджую дослівно» → AC-25
+
+The user's decision of 2026-12-17, after the self-review of the branch, quoted:
+- Negative numbers in a result file → «cost_usd і duration_ms ≥ 0: обидві копії контракту та рядок C-2 у спеці (затверджую)» → C-2
 
 Derived by spec-creator on 2026-12-15, not in the user's list; accepted by the user:
 - D1 A skipped run uploads an empty result file and is shown as `skipped`. This keeps decision 7 (skip) and decision 8 (no valid artifact = failed) both true → AC-6, AC-15.
