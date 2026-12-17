@@ -197,6 +197,7 @@ export function parseUnifiedDiff(raw: string): UnifiedDiff {
   let current: UnifiedDiff['files'][number] | null = null;
   let hunk: DiffHunk | null = null;
   let newLineCursor = 0;
+  let gitSection = false;
 
   const flushHunk = () => {
     if (current && hunk) current.hunks.push(hunk);
@@ -211,16 +212,20 @@ export function parseUnifiedDiff(raw: string): UnifiedDiff {
   for (const line of lines) {
     if (line.startsWith('diff --git')) {
       flushFile();
+      gitSection = true;
       current = { path: '', additions: 0, deletions: 0, hunks: [] };
       continue;
     }
-    if (line.startsWith('+++ ')) {
+    // In a `diff --git` section `---` / `+++` are file headers only before its first `@@`.
+    // After it they are content: an added `++ b/x`, a removed `-- a/x`.
+    const inHunk = gitSection && hunk !== null;
+    if (!inHunk && line.startsWith('+++ ')) {
       if (!current) current = { path: '', additions: 0, deletions: 0, hunks: [] };
       const p = line.slice(4).replace(/^b\//, '').trim();
       current.path = p === '/dev/null' ? current.path : p;
       continue;
     }
-    if (line.startsWith('--- ')) continue;
+    if (!inHunk && line.startsWith('--- ')) continue;
     const hh = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
     if (hh) {
       flushHunk();
@@ -238,11 +243,11 @@ export function parseUnifiedDiff(raw: string): UnifiedDiff {
       continue;
     }
     if (!current || !hunk) continue;
-    if (line.startsWith('+') && !line.startsWith('+++')) {
+    if (line.startsWith('+') && (inHunk || !line.startsWith('+++'))) {
       current.additions++;
       hunk.newLineNumbers.push(newLineCursor);
       newLineCursor++;
-    } else if (line.startsWith('-') && !line.startsWith('---')) {
+    } else if (line.startsWith('-') && (inHunk || !line.startsWith('---'))) {
       current.deletions++;
       // deletion: no new-side line consumed
     } else {
