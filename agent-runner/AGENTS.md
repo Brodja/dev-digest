@@ -1,8 +1,8 @@
 # agent-runner — `@devdigest/agent-runner`
 
-CI runner: a CLI that runs one DevDigest agent on a PR inside the **target repo's own GitHub Actions** — outside our
-server, its DI graph and its Postgres. `ncc` bundles `src/index.ts` into `dist/`; the export to CI (server `ci` module,
-not in this repo yet) ships it to the target repo as `.devdigest/runner/`.
+CI runner: a CLI that runs every DevDigest agent of the repo on a PR inside the **target repo's own GitHub Actions** — outside our
+server, its DI graph and its Postgres. `ncc` bundles `src/index.ts` into `dist/`; the export to CI (server `ci` module)
+ships it to the target repo as `.devdigest/runner/`.
 
 Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (env vars, exit codes) ·
 [../reviewer-core/README.md](../reviewer-core/README.md) (the pipeline it calls) · [../TESTING.md](../TESTING.md)
@@ -10,10 +10,10 @@ Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (env vars, 
 ## Layout (`src/`)
 
 - `index.ts` — CLI entry: wires real fs, `fetch` and `OpenRouterProvider` into `runCi`, maps the result to the exit code.
-- `run.ts` — `runCi`, the only orchestrator: manifest → skills → PR context → diff → review → artifact → post.
-- `manifest.ts`, `skills.ts` — read `.devdigest/agents/<slug>.yaml` (validated with `AgentManifest`) and `.devdigest/skills/*.md`.
+- `run.ts` — `runCi`, the only orchestrator: PR context + manifest list → diff, once → per agent (manifest → skills → review → item, each in its own `try`) → result file once → post per agent.
+- `manifest.ts`, `skills.ts` — list every `.devdigest/agents/*.yaml` by file name (the slug is the name without extension; each validated with `AgentManifest`) and `.devdigest/skills/*.md`.
 - `context.ts`, `diff.ts`, `github.ts` — PR context from the CI env, diff parser, GitHub REST over `fetch` (no octokit).
-- `artifact.ts` — `devdigest-result.json` (`CiResultArtifact`). `redact.ts` — removes secret values from error texts.
+- `artifact.ts` — one item of `devdigest-result.json` (`CiResultItem`; the file is an array, `[]` means skipped). `redact.ts` — removes secret values from error texts.
 
 ## Commands (pnpm; run from the repo root)
 
@@ -30,8 +30,9 @@ Read first: [INSIGHTS.md](INSIGHTS.md). More: [README.md](README.md) (env vars, 
   where grounding drops every finding is a valid zero-finding APPROVE, not an error.
 - The posted event and the exit code come from `toReviewPayload` / `gateTriggered` and the manifest's `ci_fail_on`,
   never from the model's own verdict.
-- Skills go to the engine with `trusted: false`: the PR author can edit the files in the checked-out tree.
-- Any failure before a grounded review exists → exit 1, nothing posted, no artifact, no synthetic review.
+- Skills go to the engine with `trusted: false`: the job checks out the base branch, so a PR cannot change them, but the manifest does not say where a skill came from.
+- One agent that fails (manifest, skill, model, empty `OPENROUTER_API_KEY`) gets a `failed` item with null counts and no finding or error text; the others still review and post, and the job exits 1 after the file is written. No PR context or no manifest → `FAILED`, exit 1, no file (never `[]`).
+- A PR that changes `.devdigest/` or `.github/workflows/` gets the warning as the first line of every posted body; if nothing else changed, no model call and every agent gets `comment`.
 - If reviewer-core would have to change or be bypassed to make the runner work, that is a spec discussion, not a workaround.
 
 ## Secrets

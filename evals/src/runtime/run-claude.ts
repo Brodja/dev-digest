@@ -43,6 +43,11 @@ export interface RunOptions {
    * On an early stop the run is NOT an error and metrics reflect only what ran before the stop.
    */
   stopWhen?: (partial: Pick<Result, "subagents" | "filesRead" | "skillsInvoked" | "toolsUsed">) => boolean;
+  /**
+   * Wall-clock limit in ms. When it is up the session is aborted and the trace collected so far comes
+   * back with isError=true, as after max-turns — also an empty one. Default: no limit.
+   */
+  timeoutMs?: number;
 }
 
 /** Run one headless Claude turn-loop and extract what it ACTUALLY did (not its prose). */
@@ -59,7 +64,9 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
     systemPrompt = (systemPrompt ?? "") + directive;
   }
 
+  const abortController = new AbortController();
   const options: Options = {
+    abortController,
     model: opts.model ?? EVAL_MODEL,
     maxTurns: opts.maxTurns ?? MAX_TURNS,
     // S5 (plans/18-security-fixes.md): `bypassPermissions` approves EVERY tool
@@ -97,6 +104,8 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
   // duration_ms/usage, so those stay 0. Stamp duration ourselves, and accumulate output tokens
   // off each assistant message, so an early-stopped case still reports meaningful metrics.
   const startedAt = Date.now();
+  const timer =
+    opts.timeoutMs === undefined ? undefined : setTimeout(() => abortController.abort(), opts.timeoutMs);
 
   // The SDK throws on an error result (e.g. max-turns). We still want the partial output
   // and the tool/subagent trace we collected, so catch and fall through with isError=true.
@@ -152,13 +161,17 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
     }
   } catch (err) {
     isError = true;
-    if (!resultText && textParts.length === 0) {
+    if (!abortController.signal.aborted && !resultText && textParts.length === 0) {
       throw err; // nothing usable collected — surface the failure
     }
+  } finally {
+    clearTimeout(timer);
   }
+  const timedOut = abortController.signal.aborted;
+  if (timedOut) isError = true;
 
-  // Early stop never reached the result message, so fall back to the wall-clock duration.
-  if (stoppedEarly && durationMs === 0) durationMs = Date.now() - startedAt;
+  // A cut session never reached the result message, so fall back to the wall-clock duration.
+  if ((stoppedEarly || timedOut) && durationMs === 0) durationMs = Date.now() - startedAt;
 
   return {
     text: resultText || textParts.join("\n"),

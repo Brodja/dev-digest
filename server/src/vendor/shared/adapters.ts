@@ -131,6 +131,12 @@ export interface ArchiveReader {
   read(bytes: Uint8Array, path: string, maxBytes: number): ArchiveReadResult;
 }
 
+/** Writes a zip in memory (the CI export download). Nothing touches the disk. */
+export interface ArchiveWriter {
+  /** One zip entry per file: its path and the UTF-8 bytes of its contents. */
+  zip(files: CommitFile[]): Uint8Array;
+}
+
 // ---------- GitHub (Octokit REST, thin) ----------
 export interface RepoRef {
   owner: string;
@@ -171,11 +177,43 @@ export interface CommitFile {
 export interface CommitFilesPayload {
   /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
   branch: string;
-  /** Base branch to fork from when `branch` does not yet exist (e.g. "main"). */
+  /** The base branch (e.g. "main"): only read, never written. */
   base: string;
+  /**
+   * `branch`: add the commit on top of `branch` (it must exist).
+   * `base`: rebuild `branch` from the current commit of `base`.
+   */
+  from: 'branch' | 'base';
   message: string;
   files: CommitFile[];
 }
+
+/** One GitHub Actions workflow run, as the list answers it. */
+export interface WorkflowRun {
+  id: number;
+  /** `run_attempt`, 1 when absent. */
+  attempt: number;
+  /** The run's status is `completed`. */
+  finished: boolean;
+  conclusion: string | null;
+  event: string;
+  /** Path of the workflow file (`.github/workflows/x.yml`), without `@ref`. */
+  path: string;
+  /** `owner/name` of the repository the run belongs to. */
+  repo: string;
+  /** `owner/name` of the head repository; null when GitHub names none. */
+  headRepo: string | null;
+  headSha: string;
+  /** `run_started_at`, else `created_at`. */
+  startedAt: string;
+  url: string;
+  /** Open PRs GitHub ties to the run (by commit or branch). */
+  pullRequests: { number: number; headSha: string }[];
+}
+
+export type ArtifactDownload =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false; reason: 'too_large' | 'expired' };
 
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
@@ -190,12 +228,19 @@ export interface GitHubClient {
     input: CreateReviewCommentInput,
   ): Promise<PrReviewComment>;
   openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
+  /** Default branch of the repository (GET /repos). */
+  getDefaultBranch(repo: RepoRef): Promise<string>;
   /**
-   * Commit `files` onto `branch` as ONE atomic commit (Git Data API: blobs →
-   * tree → commit → ref). Creates the branch from `base` if missing, else
-   * fast-forwards it. Idempotent: re-publishing just adds a new commit.
+   * Commit `files` onto `branch` as ONE commit with a single parent (Git Data
+   * API: tree → commit → ref); see `CommitFilesPayload.from`. Only
+   * `heads/<branch>` is ever written; `branch === base` throws before any
+   * request. `committed: false` = the new tree equals the parent's, so no
+   * commit was made and no ref was touched.
    */
-  commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
+  commitFiles(
+    repo: RepoRef,
+    payload: CommitFilesPayload,
+  ): Promise<{ branch: string; committed: boolean }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
@@ -206,6 +251,21 @@ export interface GitHubClient {
   getFileContent(repo: RepoRef, path: string, ref: string, maxBytes: number): Promise<string | null>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+  /** Whether the workflow file at `path` is registered (GET /actions/workflows). */
+  hasWorkflow(repo: RepoRef, path: string): Promise<boolean>;
+  /** The newest `limit` runs of the workflow file `file`, newest first, unfiltered. */
+  listWorkflowRuns(repo: RepoRef, file: string, limit: number): Promise<WorkflowRun[]>;
+  /** The artifact called exactly `name` of a run, or null. */
+  findRunArtifact(
+    repo: RepoRef,
+    runId: number,
+    name: string,
+  ): Promise<{ id: number; sizeBytes: number; expired: boolean } | null>;
+  /**
+   * The zip of an artifact. Reads at most `maxBytes`: a larger body is cancelled,
+   * not read to its end. Throws on a failed request, without the signed address.
+   */
+  downloadArtifact(repo: RepoRef, id: number, maxBytes: number): Promise<ArtifactDownload>;
 }
 
 // ---------- Web fetch (SSRF-guarded, public https only) ----------

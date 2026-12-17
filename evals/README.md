@@ -399,7 +399,7 @@ How each `kind` asserts:
 | `kind` | Runs | Passes when |
 |--------|------|-------------|
 | `dispatch` | `workflowTask` | `result.subagents` contains `expectSubagent` |
-| `activation` | `workflowTask` | `activated(result, skill) === shouldActivate` (positive **and** near-miss negative) |
+| `activation` | `workflowTask` | `activated(result, skill) === shouldActivate` (positive **and** near-miss negative). The session stops once the skill is engaged, or after `ACTIVATION_TIMEOUT_MS` and is judged by its trace so far |
 | `contrast` | treatment (real repo) **and** control (empty tmpdir, `settingSources:[]`) | `expectFileRead` read in treatment, NOT in control |
 
 Workflow records carry an empty `practices[]` (no judge) but a full trace; `contrast` writes two

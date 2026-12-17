@@ -53,7 +53,6 @@ export interface UpdateAgentInput {
       | "system_prompt"
       | "output_schema"
       | "strategy"
-      | "ci_fail_on"
       | "repo_intel"
       | "enabled"
     >

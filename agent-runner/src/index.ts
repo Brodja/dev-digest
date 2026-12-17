@@ -35,9 +35,9 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   const postAs = resolvePostAs(env.DEVDIGEST_POST_AS);
 
   // No global LLM client — always injected (reviewer-core invariant). An empty
-  // key still constructs the provider; the first `completeStructured` call
-  // will fail (and be caught by `runCi`'s hard-fail path) rather than the
-  // runner crashing before it can report a clear error.
+  // key still constructs the provider, so the runner does not crash here:
+  // `runCi` checks the key itself, makes no model call and reports every agent
+  // as `failed`.
   const llm = new OpenRouterProvider(env.OPENROUTER_API_KEY ?? '');
 
   const result = await runCi({
@@ -51,12 +51,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     writeFile: writeFileSync,
   });
 
-  if (result.artifact === null) {
+  if (result.items === null) {
     console.error(`[agent-runner] FAILED: ${result.error}`);
   } else {
+    const failed = result.items.filter((i) => i.status === 'failed').length;
     console.log(
-      `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
-        `gateTriggered=${result.gateTriggered} posted=${result.posted.kind}`,
+      `[agent-runner] agents=${result.items.length} failed=${failed} ` +
+        `gateTriggered=${result.gateTriggered} posted=${postAs}`,
     );
   }
   return result.exitCode;

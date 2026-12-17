@@ -13,6 +13,7 @@ import type {
   Tokenizer,
   CloneFiles,
   UnifiedDiff,
+  ArchiveWriter,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -48,7 +49,7 @@ import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
-import { FflateArchiveReader } from '../adapters/archive/fflate.js';
+import { FflateArchiveReader, FflateArchiveWriter } from '../adapters/archive/fflate.js';
 import { FsCloneFiles } from '../adapters/clone-files/index.js';
 
 /**
@@ -79,6 +80,8 @@ export interface ContainerOverrides {
   archive?: ArchiveReader;
   /** Read-only clone file access (Project Context). */
   cloneFiles?: CloneFiles;
+  /** In-memory zip writer for the CI export download. */
+  archiveWriter?: ArchiveWriter;
 }
 
 export class Container {
@@ -115,6 +118,7 @@ export class Container {
   private _archive?: ArchiveReader;
   private _cloneFiles?: CloneFiles;
   private _priceBook?: PriceBook;
+  private _archiveWriter?: ArchiveWriter;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -368,5 +372,20 @@ export class Container {
     this.llmCache.clear();
     this._github = undefined;
     this._embedder = undefined;
+  }
+
+  /** In-memory zip writer (fflate) for the CI export download — never writes to disk. */
+  get archiveWriter(): ArchiveWriter {
+    if (this.overrides.archiveWriter) return this.overrides.archiveWriter;
+    this._archiveWriter ??= new FflateArchiveWriter();
+    return this._archiveWriter;
+  }
+
+  /**
+   * A `ReviewRepository` on the given connection (a transaction), so that
+   * `addCiRun` and `deleteAgentRun` run inside the caller's transaction.
+   */
+  reviewRepoIn(db: Db): ReviewRepository {
+    return new ReviewRepository(db);
   }
 }
